@@ -34,7 +34,7 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           for attempt in 1 2 3; do
-            if "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "system-images;android-30;google_apis;x86"; then
+            if "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "system-images;android-35;google_apis;x86_64"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then exit 1; fi
@@ -48,11 +48,11 @@ jobs:
       - name: Install and launch on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 35
           target: google_apis
-          arch: x86
+          arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
           # Avoid the runner's settings-service call: API 30 image reports no settings service after slow TCG boot.
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -no-snapshot -wipe-data
