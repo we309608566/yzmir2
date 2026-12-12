@@ -26,7 +26,7 @@ public class Mir2MapReaderTest {
         Mir2MapReader.Tile t=Mir2MapReader.decode(fixture(14)).at(0,0);
         assertEquals(2,t.backFile); assertEquals(3,t.middleFile);
     }
-    @Test public void decodesExtendedMetadataAsUnsignedBytes() {
+    @Test public void decodesExtendedMetadataAsUnsignedBytes() throws Exception {
         byte[] data=fixture(14);
         data[62]=(byte)0xfe; // animation metadata remains unsigned
         data[63]=(byte)0xfd; // animation tick
