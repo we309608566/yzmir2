@@ -25,7 +25,8 @@ public final class Mir2GameView extends View {
     private boolean joystickHeld;
     private long lastFrame;
     private int facing = 4;
-    private long walkStartedAt;
+    private long movementActionStartedAt;
+    private int lastMovementAction = -1;
     private float scale = 1f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
@@ -210,11 +211,22 @@ public final class Mir2GameView extends View {
         long now=SystemClock.uptimeMillis();
         if(lastFrame==0)lastFrame=now;
         float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
+        boolean running = movement.isActive() && movement.getMagnitude() >= 0.82f;
+        int movementAction = !movement.isActive() ? 0 : (running ? 2 : 1);
+        if (movementAction != lastMovementAction) {
+            lastMovementAction = movementAction;
+            movementActionStartedAt = now;
+        }
         if(map!=null && movement.isActive()) {
-            float nx=playerX+movement.getScreenVelocityX(2.8f)*dt;
-            float ny=playerY+movement.getScreenVelocityY(2.8f)*dt;
-            Mir2MapReader.Tile target=map.at(Math.round(nx),Math.round(ny));
-            if(target!=null && target.canStand){playerX=nx;playerY=ny;}
+            // The virtual stick controls map-space continuously. Resolve axes separately so
+            // a blocked diagonal does not freeze the free axis at a wall corner.
+            float speed = running ? 4.4f : 2.8f;
+            float nx=playerX+movement.getScreenVelocityX(speed)*dt;
+            float ny=playerY+movement.getScreenVelocityY(speed)*dt;
+            Mir2MapReader.Tile xTarget=map.at(Math.round(nx),Math.round(playerY));
+            if(xTarget!=null && xTarget.canStand) playerX=nx;
+            Mir2MapReader.Tile yTarget=map.at(Math.round(playerX),Math.round(ny));
+            if(yTarget!=null && yTarget.canStand) playerY=ny;
             postInvalidateOnAnimation();
         }
         canvas.drawColor(Color.rgb(25,32,24));
@@ -262,10 +274,12 @@ public final class Mir2GameView extends View {
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
         float x=cx-24*scale,y=cy-12*scale;
         if(hum!=null) {
-            Mir2ActorAnimation.Action action = movement.isActive()
-                    ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND;
+            Mir2ActorAnimation.Action action = !movement.isActive()
+                    ? Mir2ActorAnimation.Action.STAND
+                    : (movement.getMagnitude() >= 0.82f
+                        ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
             int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
-                    movement.isActive() ? walkStartedAt : 0L, 0L);
+                    movement.isActive() ? movementActionStartedAt : 0L, 0L);
             // The HTML5 ActorSprite uses 600 frames per human appearance.
             // Appearance 0 is the default base body until character equipment is supplied.
             int index = 600 * 0 + frame;
@@ -293,16 +307,12 @@ public final class Mir2GameView extends View {
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
             if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
             joyBaseX=112*density;joyBaseY=getHeight()-112*density;joystickHeld=true;joyX=e.getX();joyY=e.getY();
-            boolean wasMoving = movement.isActive();
             movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
-            if (!wasMoving && movement.isActive()) walkStartedAt=SystemClock.uptimeMillis();
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
             joyX=e.getX();joyY=e.getY();
-            boolean wasMoving = movement.isActive();
             movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
-            if (!wasMoving && movement.isActive()) walkStartedAt=SystemClock.uptimeMillis();
             int dir=movement.direction();if(dir!=Mir2Movement.NONE)facing=dir;invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
