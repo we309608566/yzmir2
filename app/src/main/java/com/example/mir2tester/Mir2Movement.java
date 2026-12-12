@@ -12,8 +12,14 @@ public final class Mir2Movement {
     public void release(){axisX=axisY=0;active=false;}
     public boolean isActive(){return active;}
     public float getMagnitude(){return (float)Math.hypot(axisX,axisY);}
-    /** Eight directions: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW. */
-    public int direction(){if(!active)return NONE;double a=Math.atan2(axisY,axisX);int d=(int)Math.round(a/(Math.PI/4));return (d+2+8)%8;}
+    /** Convert screen-space input through the 48x32 isometric projection. */
+    public int direction(){
+        if(!active)return NONE;
+        float mapX=(axisX/24f+axisY/16f)*0.5f;
+        float mapY=(axisY/16f-axisX/24f)*0.5f;
+        int octant=(int)Math.round(Math.atan2(mapY,mapX)/(Math.PI/4));
+        return (octant+2+8)%8;
+    }
     public float getScreenVelocityX(float speed){return axisX*speed;}
     public float getScreenVelocityY(float speed){return axisY*speed;}
     public int tileDeltaX(){if(!active)return 0;return axisX>0.25f?1:axisX< -0.25f?-1:0;}
