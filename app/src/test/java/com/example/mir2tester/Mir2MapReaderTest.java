@@ -28,8 +28,8 @@ public class Mir2MapReaderTest {
     }
     @Test public void decodesExtendedMetadataAsUnsignedBytes() throws Exception {
         byte[] data=fixture(14);
-        data[62]=(byte)0xfe; // animation metadata remains unsigned
-        data[63]=(byte)0xfd; // animation tick
+        data[60]=(byte)0xfe; // animation metadata remains unsigned
+        data[61]=(byte)0xfd; // animation tick
         data[64]=(byte)0xff; // background library index
         data[65]=(byte)0x80; // middle library index
         Mir2MapReader.Tile t=Mir2MapReader.decode(data).at(0,0);
