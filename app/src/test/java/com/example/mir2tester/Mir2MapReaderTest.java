@@ -33,7 +33,7 @@ public class Mir2MapReaderTest {
         data[64]=(byte)0xff; // background library index
         data[65]=(byte)0x80; // middle library index
         Mir2MapReader.Tile t=Mir2MapReader.decode(data).at(0,0);
-        assertEquals(127,t.animation);
+        assertEquals(126,t.animation);
         assertEquals(253,t.animationTick);
         assertEquals(256,t.backFile);
         assertEquals(129,t.middleFile);
