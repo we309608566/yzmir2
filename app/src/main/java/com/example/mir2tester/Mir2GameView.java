@@ -82,23 +82,32 @@ public final class Mir2GameView extends View {
         invalidate();
     }
 
-    /** Pick the closest walkable tile; map center is often occupied by scenery or blocked. */
+    /** Pick the closest walkable tile without allocating one object per visited map cell. */
     private static float[] findNearestWalkable(Mir2MapReader.MapData data, int startX, int startY) {
         int sx=Math.max(0,Math.min(data.width-1,startX));
         int sy=Math.max(0,Math.min(data.height-1,startY));
-        boolean[][] seen=new boolean[data.width][data.height];
-        ArrayDeque<int[]> queue=new ArrayDeque<>();
-        queue.add(new int[]{sx,sy}); seen[sx][sy]=true;
+        int cellCount=data.width*data.height;
+        boolean[] seen=new boolean[cellCount];
+        int[] queue=new int[cellCount];
+        int head=0,tail=0;
+        int start=sy*data.width+sx;
+        queue[tail++]=start;
+        seen[start]=true;
         final int[] dx={0,1,0,-1,1,1,-1,-1};
         final int[] dy={-1,0,1,0,-1,1,1,-1};
-        while(!queue.isEmpty()) {
-            int[] pos=queue.removeFirst();
-            Mir2MapReader.Tile tile=data.at(pos[0],pos[1]);
-            if(tile!=null && tile.canStand) return new float[]{pos[0],pos[1]};
+        while(head<tail) {
+            int cell=queue[head++];
+            int x=cell%data.width, y=cell/data.width;
+            Mir2MapReader.Tile tile=data.at(x,y);
+            if(tile!=null && tile.canStand) return new float[]{x,y};
             for(int i=0;i<8;i++) {
-                int nx=pos[0]+dx[i], ny=pos[1]+dy[i];
-                if(nx>=0 && nx<data.width && ny>=0 && ny<data.height && !seen[nx][ny]) {
-                    seen[nx][ny]=true; queue.addLast(new int[]{nx,ny});
+                int nx=x+dx[i], ny=y+dy[i];
+                if(nx>=0 && nx<data.width && ny>=0 && ny<data.height) {
+                    int nextCell=ny*data.width+nx;
+                    if(!seen[nextCell]) {
+                        seen[nextCell]=true;
+                        queue[tail++]=nextCell;
+                    }
                 }
             }
         }
