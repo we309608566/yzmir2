@@ -229,6 +229,8 @@ public final class Mir2GameView extends View {
         }
     }
 
+    private float getScaleSafe() { return Math.max(0.25f, scale); }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         long now=SystemClock.uptimeMillis();
@@ -244,8 +246,14 @@ public final class Mir2GameView extends View {
             // The virtual stick controls map-space continuously. Resolve axes separately so
             // a blocked diagonal does not freeze the free axis at a wall corner.
             float speed = running ? 4.4f : 2.8f;
-            float nx=playerX+movement.getScreenVelocityX(speed)*dt;
-            float ny=playerY+movement.getScreenVelocityY(speed)*dt;
+            // Convert screen-space joystick input to the 48x32 isometric map axes.
+            // screenX=(mapX-mapY)*24, screenY=(mapX+mapY)*16.
+            float sx=movement.getScreenVelocityX(speed);
+            float sy=movement.getScreenVelocityY(speed);
+            float mapVX=(sx/24f+sy/16f)*0.5f;
+            float mapVY=(sy/16f-sx/24f)*0.5f;
+            float nx=playerX+mapVX*dt;
+            float ny=playerY+mapVY*dt;
             Mir2MapReader.Tile xTarget=map.at(Math.round(nx),Math.round(playerY));
             if(xTarget!=null && xTarget.canStand) playerX=nx;
             Mir2MapReader.Tile yTarget=map.at(Math.round(playerX),Math.round(ny));
@@ -257,30 +265,37 @@ public final class Mir2GameView extends View {
         float tw=48*scale, th=32*scale;
         float cx=getWidth()/2f, cy=getHeight()*0.43f;
         if(map!=null) {
-            int radiusX=(int)(getWidth()/tw/2)+2, radiusY=(int)(getHeight()/th/2)+3;
-            int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
-            int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
-            // Ground layers are drawn first, matching the HTML5 client's two-pass tile order.
+            // A 48x32 tile is a diamond: project map coordinates onto the
+            // classic isometric screen plane instead of drawing a rectangular grid.
+            int radius=(int)((getWidth()/24f/getScaleSafe()+getHeight()/16f/getScaleSafe())*0.55f)+3;
+            int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
+            int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
+            // Ground and middle layers are separate passes, as in MapActor.mjs.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
-                if((x&1)==0 && (y&1)==0) drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
+                float sx=cx+((x-playerX)-(y-playerY))*24*scale;
+                float sy=cy+((x-playerX)+(y-playerY))*16*scale;
+                drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
             }
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                float sx=cx+((x-playerX)-(y-playerY))*24*scale;
+                float sy=cy+((x-playerX)+(y-playerY))*16*scale;
                 drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
             }
-            // Interleave object rows and the player so walls in front can occlude the actor.
-            int playerRow=Math.round(playerY);
+            // Isometric depth is x+y. Draw objects in diagonal order and insert
+            // the player at its own depth so foreground walls correctly occlude it.
+            int playerDepth=Math.round(playerX)+Math.round(playerY);
             boolean playerDrawn=false;
-            for(int y=top;y<=bottom;y++) {
-                for(int x=left;x<=right;x++) {
+            for(int depth=left+top;depth<=right+bottom;depth++) {
+                for(int x=Math.max(left,depth-bottom);x<=Math.min(right,depth-top);x++) {
+                    int y=depth-x;
                     Mir2MapReader.Tile t=map.at(x,y);
-                    float sx=cx+(x-playerX)*tw, sy=cy+(y-playerY)*th;
+                    float sx=cx+((x-playerX)-(y-playerY))*24*scale;
+                    float sy=cy+((x-playerX)+(y-playerY))*16*scale;
                     drawObjectLayer(canvas,t,x,y,sx,sy,now);
                 }
-                if(!playerDrawn && y==playerRow) {
+                if(!playerDrawn && depth==playerDepth) {
                     drawPlayer(canvas,cx,cy,tw,th,now);
                     playerDrawn=true;
                 }
