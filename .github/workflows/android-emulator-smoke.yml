@@ -61,13 +61,19 @@ jobs:
             adb wait-for-device
             sleep 20
             adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell appops set com.yzmir2.android MANAGE_EXTERNAL_STORAGE allow || true
+            # MANAGE_EXTERNAL_STORAGE is a UID-scoped special app-op on recent Android.
+            adb shell appops set --uid com.yzmir2.android MANAGE_EXTERNAL_STORAGE allow
+            adb shell appops get --uid com.yzmir2.android > artifacts/appops.txt
             adb shell am force-stop com.yzmir2.android
-            adb shell am start -n com.yzmir2.android/com.example.mir2tester.Mir2LoginActivity
-            sleep 8
-            adb shell pidof com.yzmir2.android
+            adb shell am start -W -n com.yzmir2.android/com.example.mir2tester.Mir2LoginActivity > artifacts/activity-start.txt
+            sleep 12
+            adb shell pidof com.yzmir2.android > artifacts/process.txt
+            adb shell dumpsys activity activities > artifacts/activities.txt
+            adb shell dumpsys window windows > artifacts/windows.txt
             adb exec-out screencap -p > artifacts/startup.png
-            adb logcat -d -t 1500 > artifacts/logcat.txt
+            adb shell logcat -b all -d -t 5000 > artifacts/logcat.txt
+            test -s artifacts/startup.png
+            test -s artifacts/process.txt
 
       - name: Upload emulator evidence
         if: always()
