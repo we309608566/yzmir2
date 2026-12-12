@@ -51,7 +51,13 @@ public final class Mir2GameView extends View {
                 if (in == null) throw new IOException("无法打开 " + mapFile.getName());
                 map = Mir2MapReader.read(in, 64L*1024*1024);
             }
-            float[] spawn = findNearestWalkable(map, map.width / 2, map.height / 2);
+            // The 10th-anniversary Bicheng map is 700x700 and its classic
+            // entry point is (350,245), not the geometric map center (350,350).
+            // Other maps retain a safe center-based fallback until their spawn
+            // metadata is decoded from the original client configuration.
+            int spawnX = (map.width == 700 && map.height == 700) ? 350 : map.width / 2;
+            int spawnY = (map.width == 700 && map.height == 700) ? 245 : map.height / 2;
+            float[] spawn = findNearestWalkable(map, spawnX, spawnY);
             playerX = spawn[0];
             playerY = spawn[1];
             tiles = openLibrary(files, "tiles");
@@ -306,8 +312,15 @@ public final class Mir2GameView extends View {
         float density=getResources().getDisplayMetrics().density;
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
             if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
-            joyBaseX=112*density;joyBaseY=getHeight()-112*density;joystickHeld=true;joyX=e.getX();joyY=e.getY();
+            // Only the visible lower-left joystick hit area starts movement.
+            // Taps on the map/status area must not unexpectedly move the actor.
+            float baseX=112*density, baseY=getHeight()-112*density;
+            float dx=e.getX()-baseX, dy=e.getY()-baseY;
+            float hitRadius=92*density;
+            if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
+            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=e.getX();joyY=e.getY();
             movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
+            int dir=movement.direction();if(dir!=Mir2Movement.NONE)facing=dir;
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
