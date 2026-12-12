@@ -165,8 +165,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
         val labels = listOf("单机游戏", "局域网联机", "游戏存档")
         val actions = listOf<() -> Unit>(
+            { showLocalCharacterSelection() },
             { showLogin(); connection.connect(SERVER_URL) },
-            { statusToast("局域网联机入口已保留，当前先完成单机流程") },
             { statusToast("游戏存档入口已保留，存档功能尚未接入") }
         )
         for (i in labels.indices) {
@@ -205,6 +205,66 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             })
         }
         setContentView(frame)
+    }
+
+    /** Offline single-player must not connect to the loopback multiplayer server. */
+    private fun showLocalCharacterSelection() {
+        base("创建单机角色", "本地角色 · 无需账号与服务器")
+        val name = edit("角色名称")
+        root.addView(name, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            leftMargin = dp(110); rightMargin = dp(110); bottomMargin = dp(14)
+        })
+        val job = spinner(listOf("战士", "法师", "道士"))
+        root.addView(job, LinearLayout.LayoutParams(dp(220), dp(48)).apply {
+            bottomMargin = dp(14)
+        })
+        val enter = button("进入比奇城")
+        root.addView(enter, LinearLayout.LayoutParams(dp(220), dp(48)))
+        val back = button("返回主菜单")
+        root.addView(back, LinearLayout.LayoutParams(dp(220), dp(44)).apply {
+            topMargin = dp(8)
+        })
+        status.text = "选择职业并输入角色名称"
+        enter.setOnClickListener {
+            val characterName = name.text.toString().trim().ifBlank { "无名勇士" }
+            playStoneGateAnimation(characterName, job.selectedItemPosition)
+        }
+        back.setOnClickListener { showMainMenu() }
+    }
+
+    /** Play the original ten ChrSel gate frames before entering the local map. */
+    private fun playStoneGateAnimation(characterName: String, job: Int) {
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val gate = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        val caption = TextView(this).apply {
+            text = "城门开启中…"
+            gravity = Gravity.CENTER
+            textSize = 18f
+            setTextColor(GOLD)
+            setShadowLayer(4f, 1f, 2f, Color.BLACK)
+        }
+        frame.addView(gate, FrameLayout.LayoutParams(-1, -1))
+        frame.addView(caption, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+        setContentView(frame)
+        val handler = android.os.Handler(mainLooper)
+        var frameIndex = 0
+        val advance = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                if (frameIndex < 10) {
+                    val bitmap = try { uiAssets?.chrSel(23 + frameIndex) } catch (_: Exception) { null }
+                    if (bitmap != null) gate.setImageBitmap(bitmap)
+                    frameIndex++
+                    handler.postDelayed(this, 90L)
+                } else {
+                    startActivity(Intent(this@Mir2LoginActivity, Mir2GameActivity::class.java)
+                        .putExtra("mir2.character.name", characterName)
+                        .putExtra("mir2.character.job", job)
+                        .putExtra("mir2.mode", "single"))
+                }
+            }
+        }
+        handler.post(advance)
     }
 
     private fun statusToast(message: String) {
