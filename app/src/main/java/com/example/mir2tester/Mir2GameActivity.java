@@ -20,6 +20,8 @@ public final class Mir2GameActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         DocumentFile root = DocumentFile.fromFile(dir);
-        setContentView(new Mir2GameView(this, root, this::finish));
+        String characterName = getIntent().getStringExtra("mir2.character.name");
+        int characterJob = getIntent().getIntExtra("mir2.character.job", 0);
+        setContentView(new Mir2GameView(this, root, this::finish, characterName, characterJob));
     }
 }
