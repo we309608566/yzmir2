@@ -348,13 +348,8 @@ public final class Mir2GameView extends View {
     }
     private void updateJoystickVector(float dx, float dy, float density) {
         movement.setVector(dx,dy,58*density);
-        // Facing follows map-space direction, not the raw screen-space stick angle.
-        float mx=movement.getScreenVelocityX(1f)/24f+movement.getScreenVelocityY(1f)/16f;
-        float my=movement.getScreenVelocityY(1f)/16f-movement.getScreenVelocityX(1f)/24f;
-        if(movement.isActive()) {
-            int dir=(int)Math.round(Math.atan2(my,mx)/(Math.PI/4));
-            facing=(dir+2+8)%8;
-        }
+        // Share the same inverse isometric projection as continuous movement.
+        if(movement.isActive()) facing=movement.direction();
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
