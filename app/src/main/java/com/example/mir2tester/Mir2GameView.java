@@ -150,12 +150,46 @@ public final class Mir2GameView extends View {
         if (wix==null || wil==null) return null;
         try {
             byte[] ix=readAll(wix,32*1024*1024);
-            File wilPath=new File(wil.getUri().getPath());
+            // DocumentFile URIs may be content:// SAF references; getUri().getPath()
+            // is not a filesystem path. Stage the selected WIL into app-private cache,
+            // then let the decoder memory-map that real file to avoid a full heap copy.
+            File wilPath=stageWilInCache(wil,key);
             Mir2WixWilReader lib=Mir2WixWilReader.open(ix,wilPath,Mir2Palette.rgba());
             libraries.put(key,lib);
             return lib;
         } catch(Exception e) { status=key+" 素材库读取失败："+e.getMessage(); return null; }
     }
+    private File stageWilInCache(DocumentFile source,String key) throws IOException {
+        File dir=new File(getContext().getCacheDir(),"mir2-wil");
+        if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("无法创建 WIL 缓存目录");
+        long length=source.length();
+        long modified=source.lastModified();
+        String safeKey=key.replaceAll("[^A-Za-z0-9_-]","_");
+        File target=new File(dir,safeKey+"-"+length+"-"+modified+".wil");
+        if(target.isFile() && (length<0 || target.length()==length)) return target;
+        File temp=new File(dir,target.getName()+".part");
+        try(InputStream in=getContext().getContentResolver().openInputStream(source.getUri());
+            OutputStream out=new BufferedOutputStream(new FileOutputStream(temp))) {
+            if(in==null) throw new IOException("无法打开 "+source.getName());
+            byte[] buffer=new byte[1024*1024];
+            long copied=0;
+            int count;
+            while((count=in.read(buffer))!=-1) {
+                copied+=count;
+                if(copied>Integer.MAX_VALUE) throw new IOException("WIL 文件超过 2GB 地址空间限制");
+                out.write(buffer,0,count);
+            }
+            out.flush();
+            if(length>=0 && copied!=length) throw new IOException("WIL 文件复制不完整："+copied+"/"+length);
+        } catch(IOException e) {
+            temp.delete();
+            throw e;
+        }
+        if(target.exists() && !target.delete()) { temp.delete(); throw new IOException("无法替换 WIL 缓存"); }
+        if(!temp.renameTo(target)) { temp.delete(); throw new IOException("无法完成 WIL 缓存写入"); }
+        return target;
+    }
+
     private byte[] readAll(DocumentFile f,long limit) throws IOException {
         try(InputStream in=getContext().getContentResolver().openInputStream(f.getUri()); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
             if(in==null)throw new IOException("无法打开 "+f.getName());
