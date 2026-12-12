@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -54,3 +54,23 @@ jobs:
           name: yzmir2-${{ steps.package.outputs.version }}
           path: dist/yzmir2-${{ steps.package.outputs.version }}.apk
           if-no-files-found: error
+
+      # Advance the source version only after tests, APK packaging and artifact upload succeed.
+      # [skip ci] prevents the version-only commit from starting an endless build loop.
+      - name: Increment version after successful build
+        shell: bash
+        run: |
+          VERSION_CODE="$(sed -n 's/.*versionCode = \\([0-9]*\\).*/\\1/p' app/build.gradle.kts | head -n1)"
+          VERSION_NAME="$(sed -n 's/.*versionName = "\\([0-9.]*\\)".*/\\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          NEXT_CODE=$((VERSION_CODE + 1))
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
+          NEXT_PATCH=$((PATCH + 1))
+          NEXT_NAME="$MAJOR.$MINOR.$NEXT_PATCH"
+          sed -i "s/versionCode = $VERSION_CODE/versionCode = $NEXT_CODE/" app/build.gradle.kts
+          sed -i "s/versionName = \"$VERSION_NAME\"/versionName = \"$NEXT_NAME\"/" app/build.gradle.kts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts
+          git commit -m "chore(android): advance version to $NEXT_NAME [skip ci]"
+          git push
