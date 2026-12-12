@@ -346,6 +346,17 @@ public final class Mir2GameView extends View {
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22*getResources().getDisplayMetrics().density,paint);
         paint.setStyle(Paint.Style.FILL);
     }
+    private void updateJoystickVector(float dx, float dy, float density) {
+        movement.setVector(dx,dy,58*density);
+        // Facing follows map-space direction, not the raw screen-space stick angle.
+        float mx=movement.getScreenVelocityX(1f)/24f+movement.getScreenVelocityY(1f)/16f;
+        float my=movement.getScreenVelocityY(1f)/16f-movement.getScreenVelocityX(1f)/24f;
+        if(movement.isActive()) {
+            int dir=(int)Math.round(Math.atan2(my,mx)/(Math.PI/4));
+            facing=(dir+2+8)%8;
+        }
+    }
+
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
         float density=getResources().getDisplayMetrics().density;
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
@@ -357,14 +368,12 @@ public final class Mir2GameView extends View {
             float hitRadius=92*density;
             if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
             joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=e.getX();joyY=e.getY();
-            movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
-            int dir=movement.direction();if(dir!=Mir2Movement.NONE)facing=dir;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
             joyX=e.getX();joyY=e.getY();
-            movement.setVector(joyX-joyBaseX,joyY-joyBaseY,58*density);
-            int dir=movement.direction();if(dir!=Mir2Movement.NONE)facing=dir;invalidate();return true;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
             joystickHeld=false;movement.release();invalidate();return true;
