@@ -12,6 +12,8 @@ import java.util.*;
 public final class Mir2GameView extends View {
     private final DocumentFile root;
     private final Runnable onExit;
+    private final String characterName;
+    private final int characterJob;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
@@ -30,9 +32,15 @@ public final class Mir2GameView extends View {
     private float scale = 1f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
+        this(context, root, onExit, "", 0);
+    }
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName, int characterJob) {
         super(context);
         this.root = root;
         this.onExit = onExit;
+        this.characterName = characterName == null ? "" : characterName;
+        this.characterJob = Math.max(0, Math.min(2, characterJob));
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
         loadResources();
@@ -273,6 +281,12 @@ public final class Mir2GameView extends View {
         drawJoystick(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
         canvas.drawText(status,16,getHeight()-16,paint);
+        if(!characterName.isEmpty()) {
+            paint.setColor(0xFFFFE2A3);
+            paint.setTextSize(16*getResources().getDisplayMetrics().density);
+            String[] jobs={"战士","法师","道士"};
+            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30*getResources().getDisplayMetrics().density,paint);
+        }
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
         canvas.drawText("返回",getWidth()-72,42,paint);
     }
