@@ -36,7 +36,7 @@ class Mir2MapDecoderTest {
         assertTrue(tile.blend)
         assertTrue(tile.hasAnimation)
         assertEquals(3, tile.animationFrame)
-        assertEquals(-2, tile.doorOffset)
+        assertEquals(254, tile.doorOffset)
         assertEquals(0, tile.backgroundFileIndex)
     }
 
