@@ -43,7 +43,9 @@ public final class Mir2GameView extends View {
         this.characterJob = Math.max(0, Math.min(2, characterJob));
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
-        loadResources();
+        Thread loader = new Thread(this::loadResources, "mir2-resource-loader");
+        loader.setDaemon(true);
+        loader.start();
     }
 
     private void loadResources() {
@@ -55,31 +57,34 @@ public final class Mir2GameView extends View {
                 for (DocumentFile f : files) if (f.getName()!=null && f.getName().toLowerCase(Locale.ROOT).endsWith(".map")) { mapFile=f; break; }
             }
             if (mapFile == null) throw new IOException("没有找到 Map/0.map 或其他 .map 文件");
+            Mir2MapReader.MapData loadedMap;
             try (InputStream in = getContext().getContentResolver().openInputStream(mapFile.getUri())) {
                 if (in == null) throw new IOException("无法打开 " + mapFile.getName());
-                map = Mir2MapReader.read(in, 64L*1024*1024);
+                loadedMap = Mir2MapReader.read(in, 64L*1024*1024);
             }
             // The 10th-anniversary Bicheng map is 700x700 and its classic
             // entry point is (350,245), not the geometric map center (350,350).
             // Other maps retain a safe center-based fallback until their spawn
             // metadata is decoded from the original client configuration.
-            int spawnX = (map.width == 700 && map.height == 700) ? 350 : map.width / 2;
-            int spawnY = (map.width == 700 && map.height == 700) ? 245 : map.height / 2;
-            float[] spawn = findNearestWalkable(map, spawnX, spawnY);
+            int spawnX = (loadedMap.width == 700 && loadedMap.height == 700) ? 350 : loadedMap.width / 2;
+            int spawnY = (loadedMap.width == 700 && loadedMap.height == 700) ? 245 : loadedMap.height / 2;
+            float[] spawn = findNearestWalkable(loadedMap, spawnX, spawnY);
             playerX = spawn[0];
             playerY = spawn[1];
             tiles = openLibrary(files, "tiles");
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
             hum = openLibrary(files, "hum");
-            loadReferencedLibraries(files, map);
-            status = "地图 " + map.width + "×" + map.height + " · MAP " + map.bytesPerTile + " bytes/tile"
+            loadReferencedLibraries(files, loadedMap);
+            status = "地图 " + loadedMap.width + "×" + loadedMap.height + " · MAP " + loadedMap.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
                     + " · objects " + (objects!=null) + " · hum " + (hum!=null);
+            // Publish the completed scene only after map data and its libraries are ready.
+            map = loadedMap;
         } catch (Exception e) {
             status = "资源加载失败：" + e.getMessage();
         }
-        invalidate();
+        postInvalidate();
     }
 
     /** Pick the closest walkable tile without allocating one object per visited map cell. */
