@@ -78,17 +78,17 @@ object Mir2MapDecoder {
                 val rawBackground = buffer.getShort(offset).toInt() and 0xffff
                 val rawMiddle = buffer.getShort(offset + 2).toInt() and 0xffff
                 val rawObject = buffer.getShort(offset + 4).toInt() and 0xffff
-                val doorIndex = buffer.get(offset + 6).toInt()
-                val doorOffset = buffer.get(offset + 7).toInt()
+                val doorIndex = buffer.get(offset + 6).toInt() and 0xff
+                val doorOffset = buffer.get(offset + 7).toInt() and 0xff
                 val animation = buffer.get(offset + 8).toInt() and 0xff
-                val animationTick = buffer.get(offset + 9).toInt()
-                val objectFileIndex = buffer.get(offset + 10).toInt()
-                val light = buffer.get(offset + 11).toInt()
+                val animationTick = buffer.get(offset + 9).toInt() and 0xff
+                val objectFileIndex = buffer.get(offset + 10).toInt() and 0xff
+                val light = buffer.get(offset + 11).toInt() and 0xff
                 val backgroundFileIndex = if (tileSize >= EXTENDED_TILE_SIZE) {
-                    buffer.get(offset + 12).toInt()
+                    buffer.get(offset + 12).toInt() and 0xff
                 } else 0
                 val middleFileIndex = if (tileSize >= EXTENDED_TILE_SIZE) {
-                    buffer.get(offset + 13).toInt()
+                    buffer.get(offset + 13).toInt() and 0xff
                 } else 0
 
                 fun imageIndex(raw: Int): Int {
