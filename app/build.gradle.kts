@@ -9,8 +9,8 @@ android {
         applicationId = "com.yzmir2.android"
         minSdk = 23
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.0.8"
+        versionCode = 9
+        versionName = "0.0.9"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
