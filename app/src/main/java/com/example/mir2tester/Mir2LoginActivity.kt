@@ -29,6 +29,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private lateinit var status: TextView
     private lateinit var username: EditText
     private lateinit var password: EditText
+    private lateinit var serverAddress: EditText
     private var characters = JSONArray()
     private var selectedName = ""
     private var pendingName = ""
@@ -41,9 +42,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var uiAssets: Mir2UiAssets? = null
     private var uiAssetError: String? = null
     private var serverChosen = false
+    private var serverUrl = ""
+    private var connectedServerUrl = ""
 
     companion object {
-        private const val SERVER_URL = "http://127.0.0.1:8080"
+        private const val DEFAULT_SERVER_URL = "http://127.0.0.1:8080"
+        private const val PREFS_NAME = "mir2_connection"
+        private const val PREF_SERVER_URL = "server_url"
         private const val FILE_PERMISSION_REQUEST = 7301
         private val BG = Color.rgb(25, 21, 16)
         private val GOLD = Color.rgb(214, 180, 117)
@@ -88,6 +93,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         if (permissionGatePassed || isFinishing) return
         permissionGatePassed = true
         connection = Mir2Connection(this)
+        serverUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
         uiAssets = try { Mir2UiAssets.load().also { uiAssetError = null } } catch (e: Exception) { uiAssetError = e.message; null }
         showMainMenu()
     }
@@ -166,7 +173,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val labels = listOf("单机游戏", "局域网联机", "游戏存档")
         val actions = listOf<() -> Unit>(
             { showLocalCharacterSelection() },
-            { showLogin(); connection.connect(SERVER_URL) },
+            { showLogin() },
             { statusToast("游戏存档入口已保留，存档功能尚未接入") }
         )
         for (i in labels.indices) {
@@ -402,11 +409,20 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
         addOriginalButton(panel, assets, 64, 252, 28) { finish() }
         root.addView(panel, LinearLayout.LayoutParams(d(296), d(254)))
+        serverAddress = edit("服务器地址，例如 http://192.168.1.10:8080").apply {
+            textSize = 12f
+            setSingleLine(true)
+            setText(serverUrl)
+            setPadding(d(8), 0, d(8), 0)
+        }
+        root.addView(serverAddress, LinearLayout.LayoutParams(d(296), d(38)).apply {
+            topMargin = d(8)
+        })
         status = TextView(this).apply {
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}" else "原版登录素材已加载：${assets.sourceSummary()}\n正在连接本机游戏服务…"
+            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}" else "原版登录素材已加载：${assets.sourceSummary()}\n请确认服务器地址后登录或注册"
         }
         root.addView(status, LinearLayout.LayoutParams(-1, d(30)))
         setContentView(root)
@@ -467,10 +483,23 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun requestAccount(type: String) {
+        val candidate = serverAddress.text.toString().trim().trimEnd('/')
+        val parsed = try { Uri.parse(candidate) } catch (_: Exception) { null }
+        if (parsed == null || parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
+            status.text = "服务器地址无效，请填写 http://IP:端口 或 https://域名"
+            return
+        }
+        serverUrl = candidate
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putString(PREF_SERVER_URL, serverUrl).apply()
         pendingAction = type
-        if (connection.connected) sendAccount(type) else {
-            status.text = "正在连接游戏服务…"
-            connection.connect(SERVER_URL)
+        if (connection.connected && connectedServerUrl == serverUrl) {
+            sendAccount(type)
+        } else {
+            connection.close()
+            connectedServerUrl = ""
+            status.text = "正在连接 $serverUrl …"
+            connection.connect(serverUrl)
         }
     }
 
@@ -578,7 +607,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     override fun onConnected() = runOnUiThread {
-        status.text = "WebSocket 已连接"
+        connectedServerUrl = serverUrl
+        status.text = "WebSocket 已连接：$serverUrl"
         val action = pendingAction
         pendingAction = "idle"
         if (action != "idle") sendAccount(action)
@@ -622,8 +652,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
     }
 
-    override fun onDisconnected(reason: String) = runOnUiThread { status.text = "连接断开：" + reason }
-    override fun onError(reason: String) = runOnUiThread { status.text = "连接失败：" + reason }
+    override fun onDisconnected(reason: String) = runOnUiThread {
+        connectedServerUrl = ""
+        status.text = "连接断开：" + reason
+    }
+    override fun onError(reason: String) = runOnUiThread {
+        connectedServerUrl = ""
+        status.text = "连接失败：" + reason + "；请检查服务器地址、端口及网络"
+    }
 
     private fun edit(hintText: String) = EditText(this).apply {
         hint = hintText; setHintTextColor(Color.GRAY); setTextColor(Color.WHITE)
