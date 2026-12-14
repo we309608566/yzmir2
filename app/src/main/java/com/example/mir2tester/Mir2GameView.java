@@ -308,6 +308,8 @@ public final class Mir2GameView extends View {
         canvas.drawColor(Color.BLACK);
         // Match the PC client logical viewport; preserve aspect ratio and center it on device.
         viewportScale=Math.min(getWidth()/SCENE_WIDTH,getHeight()/SCENE_HEIGHT);
+        // Match the PC client's IntegerFit rule: fractional fit below 1x, integer scale above 1x.
+        if(viewportScale>=1f) viewportScale=Math.max(1f,(float)Math.floor(viewportScale));
         if(viewportScale<=0f) return;
         viewportOffsetX=(getWidth()-SCENE_WIDTH*viewportScale)*0.5f;
         viewportOffsetY=(getHeight()-SCENE_HEIGHT*viewportScale)*0.5f;
