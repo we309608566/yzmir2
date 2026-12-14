@@ -14,6 +14,8 @@ public final class Mir2GameView extends View {
     private final Runnable onExit;
     private final String characterName;
     private final int characterJob;
+    private final SavedCharacter restoredCharacter;
+    private volatile String currentMapId = "";
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private volatile Mir2MapReader.MapData map;
@@ -42,11 +44,16 @@ public final class Mir2GameView extends View {
     }
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName, int characterJob) {
+        this(context, root, onExit, characterName, characterJob, null);
+    }
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName, int characterJob, SavedCharacter restoredCharacter) {
         super(context);
         this.root = root;
         this.onExit = onExit;
         this.characterName = characterName == null ? "" : characterName;
         this.characterJob = Math.max(0, Math.min(2, characterJob));
+        this.restoredCharacter = restoredCharacter;
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
         Thread loader = new Thread(this::loadResources, "mir2-resource-loader");
@@ -75,8 +82,19 @@ public final class Mir2GameView extends View {
             int spawnX = (loadedMap.width == 700 && loadedMap.height == 700) ? 350 : loadedMap.width / 2;
             int spawnY = (loadedMap.width == 700 && loadedMap.height == 700) ? 245 : loadedMap.height / 2;
             float[] spawn = findNearestWalkable(loadedMap, spawnX, spawnY);
+            currentMapId = mapFile.getName() == null ? "" : mapFile.getName();
             playerX = spawn[0];
             playerY = spawn[1];
+            if (restoredCharacter != null
+                    && currentMapId.equalsIgnoreCase(restoredCharacter.getMapId())
+                    && restoredCharacter.getX() >= 0 && restoredCharacter.getX() < loadedMap.width
+                    && restoredCharacter.getY() >= 0 && restoredCharacter.getY() < loadedMap.height) {
+                Mir2MapReader.Tile savedTile = loadedMap.at(restoredCharacter.getX(), restoredCharacter.getY());
+                if (savedTile != null && savedTile.canStand) {
+                    playerX = restoredCharacter.getX();
+                    playerY = restoredCharacter.getY();
+                }
+            }
             tiles = openLibrary(files, "tiles");
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
@@ -393,6 +411,11 @@ public final class Mir2GameView extends View {
         canvas.drawText("返回",SCENE_WIDTH-72,42,paint);
         canvas.restore();
     }
+
+    public boolean isSceneReady() { return map != null && !currentMapId.isEmpty(); }
+    public int savedPlayerX() { return Math.round(playerX); }
+    public int savedPlayerY() { return Math.round(playerY); }
+    public String savedMapId() { return currentMapId; }
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
         float x=cx-24*scale,y=cy-12*scale;
