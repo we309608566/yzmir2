@@ -3,9 +3,9 @@ package com.example.mir2tester
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
 
-enum class EngineState { BOOT, LOGIN, CHARACTER_SELECT, WORLD_LOADING, IN_WORLD, PAUSED, STOPPED }
+enum class EngineState { BOOT, LOGIN, SERVER_SELECT, CHARACTER_SELECT, CHARACTER_CREATE, GATE_ANIMATION, ANNOUNCEMENT, WORLD_LOADING, IN_WORLD, PAUSED, STOPPED }
 enum class SessionMode { LOCAL_SIMULATION, SINGLE_PLAYER_M2, LAN_HOST, LAN_CLIENT, PATCH_DUAL_SOURCE }
-enum class RenderLayer(val order: Int) { GROUND(0), GROUND_OBJECTS(1), ACTORS_AND_LOOT(2), HUD(3) }
+enum class RenderLayer(val order: Int) { GROUND(0), GROUND_OBJECTS(1), ACTORS_AND_LOOT(2), FOREGROUND_OCCLUSION(3), EFFECTS(4), HUD(5) }
 
 data class EngineMessage(val type: String, val payload: Map<String, String> = emptyMap(), val createdAtMillis: Long = System.currentTimeMillis())
 
@@ -29,8 +29,12 @@ class Mir2EngineStateMachine(initial: EngineState = EngineState.BOOT) {
         val from = current.get()
         val allowed = when (from) {
             EngineState.BOOT -> setOf(EngineState.LOGIN, EngineState.STOPPED)
-            EngineState.LOGIN -> setOf(EngineState.CHARACTER_SELECT, EngineState.STOPPED)
-            EngineState.CHARACTER_SELECT -> setOf(EngineState.WORLD_LOADING, EngineState.LOGIN, EngineState.STOPPED)
+            EngineState.LOGIN -> setOf(EngineState.SERVER_SELECT, EngineState.CHARACTER_SELECT, EngineState.STOPPED)
+            EngineState.SERVER_SELECT -> setOf(EngineState.LOGIN, EngineState.CHARACTER_SELECT, EngineState.STOPPED)
+            EngineState.CHARACTER_SELECT -> setOf(EngineState.CHARACTER_CREATE, EngineState.GATE_ANIMATION, EngineState.WORLD_LOADING, EngineState.LOGIN, EngineState.STOPPED)
+            EngineState.CHARACTER_CREATE -> setOf(EngineState.CHARACTER_SELECT, EngineState.STOPPED)
+            EngineState.GATE_ANIMATION -> setOf(EngineState.ANNOUNCEMENT, EngineState.WORLD_LOADING, EngineState.CHARACTER_SELECT, EngineState.STOPPED)
+            EngineState.ANNOUNCEMENT -> setOf(EngineState.WORLD_LOADING, EngineState.CHARACTER_SELECT, EngineState.STOPPED)
             EngineState.WORLD_LOADING -> setOf(EngineState.IN_WORLD, EngineState.CHARACTER_SELECT, EngineState.STOPPED)
             EngineState.IN_WORLD -> setOf(EngineState.PAUSED, EngineState.LOGIN, EngineState.STOPPED)
             EngineState.PAUSED -> setOf(EngineState.IN_WORLD, EngineState.STOPPED)
