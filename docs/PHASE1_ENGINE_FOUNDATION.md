@@ -23,10 +23,12 @@
 
 
 ## 尺寸研究结论（2026-12-14）
-- 用户的 800×600 是待验证猜测，不是既定参数。
-- `legend176/LegendOfMir2_VC` 的 `LegendOfMir2_Client/Define.h` 定义 `_CLIP_WIDTH=800`、`_CLIP_HEIGHT=492`，并另定义 `_LOGIN_SCREEN_WIDTH=640`、`_LOGIN_SCREEN_HEIGHT=480`。这证明该参考版本区分游戏裁剪区和登录界面，但不能外推到十周年客户端。
-- 用户的 `we309608566/mir2` 资源仓库包含 Data/WIX/WIL/MAP 等资源，但当前检查到的跟踪文件树没有 `Mir2Config.ini`、`_LOGIN_SCREEN_WIDTH`、`_CLIP_WIDTH` 等可确认窗口尺寸的原版配置/源码证据。
-- 另一个参考仓库 `we309608566/cocos2dx_LegendOfMir_pc_mobile` 的 `client/config.json` 与 `client/MirApp/config.json` 都将 Cocos 项目初始窗口设为 1024×768；`ConfigParser.cpp` 在配置缺失时默认 960×640。这是该 Cocos 工程自己的窗口/设计尺寸，不能当作十周年原版客户端尺寸，但证明同一传奇相关工程也存在独立的项目画布设定。
-- 当前 Android 工程的测试依赖为 JUnit 4.13.2；已为 MAP 解码器补充尺寸上限和瓦片总量上限测试。
-- `we309608566/yzmir2` 是当前 Android Kotlin 工程；本轮已撤销将 `Mir2GameView` 强制固定为 800×600 的改动。临时 800×480 仅为旧代码的过渡回退，不能作为原版结论。
-- 待查证材料：十周年客户端 EXE/DLL 的窗口创建与 DirectDraw/Direct3D 初始化、配置文件（如 Mir2Config.ini/Mir2Test.ini 或该版本实际配置名）、登录/游戏窗口客户区截图与资源坐标配置。
+- 用户提出的 800×600 原本是待验证猜测；现在已找到更匹配的 PC 客户端源码仓库：`we309608566/LyoMir2Client`。其 README 明确说明这是“盛大版热血传奇客户端”，运行时使用周年客户端的 `Data`、`Map`、`Wav` 资源，与本项目的十周年素材来源相符。
+- `MirClient/Main.Designer.cs` 的 WinForms 设计器初始客户区为 800×600，但这不是最终运行画布：`MirClient/Main.cs` 的 `CreateDefaultStartupInfo()` 默认设置 `ScreenWidth=1024`、`ScreenHeight=768`；`ApplyStartupScreenSettings()` 随后用启动参数覆盖窗体 `ClientSize`。
+- 启动结构 `MirClient.Protocol/Startup/MirStartupInfoRaw.cs` 含 `nScreenWidth` 与 `nScreenHegiht` 字段，`MirStartupInfo.FromRaw()` 将其解码为场景屏幕尺寸；因此若由启动器传入 ClientParamStr，实际分辨率可被启动器覆盖。
+- `MirClient/Main.cs` 的绘制循环以启动信息的 `ScreenWidth/ScreenHeight` 作为逻辑尺寸；没有启动器覆盖时使用 1024×768。其 `D3D11ViewTransform.Create(..., IntegerFit)` 保持宽高比并居中显示，非整数倍时允许小数缩放。
+- 因此，当前 Android 单机模拟流程没有传入原 PC 启动参数时，采用 **1024×768 作为默认逻辑画布** 有源码依据；未来接入启动参数后，再允许其覆盖默认值。当前 `Mir2GameView` 已按 1024×768 默认画布绘制，并将触摸坐标逆变换回逻辑坐标。
+- 旧参考 `legend176/LegendOfMir2_VC` 的 `Define.h` 另有游戏裁剪区 800×492、登录尺寸 640×480；这是不同代码版本，不应覆盖本次找到的周年客户端配套源码结论。
+- 另一个 `cocos2dx_LegendOfMir_pc_mobile` 仓库的 Cocos 配置也设为 1024×768，但它是独立参考项目，不作为当前 Android 工程的修改目标。
+- 用户的 `we309608566/mir2` 仓库仍作为资源来源；当前检查到的资源仓库文件树未包含 PC 启动源码。原版尺寸依据来自独立 PC 客户端源码仓库 `LyoMir2Client`。
+- 待进一步确认：周年客户端实际启动器在目标电脑上生成的 ClientParamStr 是否传入非默认分辨率；如有，应以启动器传入值覆盖 1024×768 默认值。
