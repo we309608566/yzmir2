@@ -49,6 +49,24 @@ class Mir2MapDecoderTest {
     }
 
     @Test(expected = java.io.IOException::class)
+    fun rejectsDimensionsBeyondSupportedRange() {
+        val bytes = ByteArray(64)
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        b.putShort(0, 2049.toShort())
+        b.putShort(2, 1)
+        Mir2MapDecoder.decode(bytes)
+    }
+
+    @Test(expected = java.io.IOException::class)
+    fun rejectsExcessiveTileCountBeforeAllocation() {
+        val bytes = ByteArray(64)
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        b.putShort(0, 1225.toShort())
+        b.putShort(2, 1225.toShort())
+        Mir2MapDecoder.decode(bytes)
+    }
+
+    @Test(expected = java.io.IOException::class)
     fun rejectsTruncatedHeader() {
         Mir2MapDecoder.decode(ByteArray(20))
     }
