@@ -10,13 +10,17 @@
 7. SQLite：Mir2SaveStore 角色表与背包表，背包写入使用事务。
 
 ## 第一阶段画布坐标约定
-- **原版画布尺寸尚未确认**，禁止将 800×600、800×492 或 640×480 直接写成十周年客户端的最终尺寸。
-- `Mir2GameView` 当前保留旧工程的临时 800×480 渲染基准，仅用于避免本次误改继续影响画面；它也不是已验证的原版尺寸。
-- 后续应按登录、选服、选角、游戏场景分别读取原版源码/配置/窗口初始化与控件坐标，形成场景尺寸证据表，再抽象成可配置 viewport。
-- 设备像素与逻辑坐标分离的方案可以保留，但缩放、裁剪、居中规则必须等场景尺寸和原版显示策略确认后再定。
+- PC 客户端源码核实的默认逻辑画布为 **1024×768**；WinForms 设计器的 800×600 只是窗体初始客户区，运行时由默认启动参数覆盖。
+- 若后续读取到启动器传入的 `ClientParamStr` 屏幕尺寸，则启动器参数优先于 1024×768 默认值。
+- `Mir2GameView` 使用 1024×768 逻辑坐标，按 PC `IntegerFit` 规则等比缩放并居中；触摸输入先逆变换回逻辑坐标。
+- 绘制、View 尺寸变化和触摸事件共用同一 viewport 变换计算，避免旋转/布局尺寸变化后的旧坐标缓存造成命中偏移。
 
 ## 当前真实状态
-现有 Mir2GameView 仍是 Canvas 实际绘制后端。本阶段新增 GLES 替换契约，不把接口误报为已完成 GLES 实现。MAP/WIX/WIL 解码和现有地图视口保留。素材根路径仍为 /storage/emulated/0/mir2，文件匹配应大小写不敏感。
+- `Mir2GameView` 仍使用 Canvas 实际绘制；`Mir2GlRenderer` 目前是接口，不是可运行的 GLES 后端。
+- MAP/WIX/WIL 解码与地图场景绘制路径保留；地图加载线程通过安全发布将完整场景交给 UI 渲染线程。
+- SQLite 角色存档已接入单机游戏生命周期：进入地图时尝试恢复同地图的有效可行走坐标，Activity 暂停时保存角色地图与坐标；真实背包尚未接入存档。
+- 应用 ID 为 `com.mir2.android`，当前 PR 构建版本为 `0.0.4` / versionCode 15；已添加石雕龍风格启动图标资源。
+- 素材根路径仍为 /storage/emulated/0/mir2，文件匹配应大小写不敏感。
 
 ## 后续集成
 将本地世界/SQLite 接入游戏 HUD 的攻击拾取控件；随后以 GLSurfaceView + GLES 2.0 替换 Canvas 后端；LAN 房主/客机和双源补丁继续复用统一消息协议。
@@ -32,3 +36,9 @@
 - 另一个 `cocos2dx_LegendOfMir_pc_mobile` 仓库的 Cocos 配置也设为 1024×768，但它是独立参考项目，不作为当前 Android 工程的修改目标。
 - 用户的 `we309608566/mir2` 仓库仍作为资源来源；当前检查到的资源仓库文件树未包含 PC 启动源码。原版尺寸依据来自独立 PC 客户端源码仓库 `LyoMir2Client`。
 - 待进一步确认：周年客户端实际启动器在目标电脑上生成的 ClientParamStr 是否传入非默认分辨率；如有，应以启动器传入值覆盖 1024×768 默认值。
+
+
+## 本轮验证安排
+- `.github/workflows/android-pr-validation.yml` 在 PR 上运行 JVM 单元测试、Debug APK 构建并上传 APK artifact；该流程不合并 main、不发布 Release、不递增版本号。
+- `.github/workflows/android-emulator-smoke.yml` 在 PR 上安装并启动应用，采集启动截图和 logcat。
+- 以 GitHub Actions 对最新 PR head 的最终结果作为构建/模拟器验证依据；未完成的任务不标记为通过。
