@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Loads real original ChrSel/Prguse libraries from the fixed local client directory. */
+/** Loads the original UI image libraries used by the PC client login flow. */
 public final class Mir2UiAssets {
     private final Mir2WixWilReader chrSel;
     private final Mir2WixWilReader prgUse;
@@ -28,10 +28,12 @@ public final class Mir2UiAssets {
         File root = new File("/storage/emulated/0/mir2");
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
         Loaded chr = loadLibrary(root, "chrsel", 32);
-        Loaded prg = loadLibrary(root, "prguse", 65);
-        return new Mir2UiAssets(chr.reader, prg.reader,
+        Loaded prg = loadLibrary(root, "prguse", 256);
+        Loaded prg3 = loadLibrary(root, "prguse3", 28);
+        return new Mir2UiAssets(chr.reader, prg.reader, prg3.reader,
                 "ChrSel " + chr.reader.imageCount() + " 张 / Prguse " + prg.reader.imageCount()
-                        + " 张；来源 " + chr.directory + "、" + prg.directory);
+                        + " 张 / Prguse3 " + prg3.reader.imageCount() + " 张；来源 "
+                        + chr.directory + "、" + prg.directory + "、" + prg3.directory);
     }
 
     private static final class Loaded {
