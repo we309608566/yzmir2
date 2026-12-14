@@ -276,6 +276,32 @@ public final class Mir2GameView extends View {
 
     private float getScaleSafe() { return Math.max(0.25f, scale); }
 
+    /** Keep rendering and input on the same logical-to-device transform, including resize frames. */
+    private boolean updateViewportTransform() {
+        int width=getWidth(), height=getHeight();
+        if(width<=0 || height<=0) {
+            viewportScale=0f;
+            viewportOffsetX=0f;
+            viewportOffsetY=0f;
+            return false;
+        }
+        float fit=Math.min(width/SCENE_WIDTH,height/SCENE_HEIGHT);
+        if(fit>=1f) fit=Math.max(1f,(float)Math.floor(fit));
+        if(fit<=0f || Float.isNaN(fit) || Float.isInfinite(fit)) {
+            viewportScale=0f;
+            return false;
+        }
+        viewportScale=fit;
+        viewportOffsetX=(width-SCENE_WIDTH*fit)*0.5f;
+        viewportOffsetY=(height-SCENE_HEIGHT*fit)*0.5f;
+        return true;
+    }
+
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        super.onSizeChanged(w,h,oldw,oldh);
+        updateViewportTransform();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         long now=SystemClock.uptimeMillis();
@@ -307,12 +333,7 @@ public final class Mir2GameView extends View {
         }
         canvas.drawColor(Color.BLACK);
         // Match the PC client logical viewport; preserve aspect ratio and center it on device.
-        viewportScale=Math.min(getWidth()/SCENE_WIDTH,getHeight()/SCENE_HEIGHT);
-        // Match the PC client's IntegerFit rule: fractional fit below 1x, integer scale above 1x.
-        if(viewportScale>=1f) viewportScale=Math.max(1f,(float)Math.floor(viewportScale));
-        if(viewportScale<=0f) return;
-        viewportOffsetX=(getWidth()-SCENE_WIDTH*viewportScale)*0.5f;
-        viewportOffsetY=(getHeight()-SCENE_HEIGHT*viewportScale)*0.5f;
+        if(!updateViewportTransform()) return;
         canvas.save();
         canvas.translate(viewportOffsetX,viewportOffsetY);
         canvas.scale(viewportScale,viewportScale);
@@ -411,6 +432,7 @@ public final class Mir2GameView extends View {
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+        if(!updateViewportTransform()) return false;
         float virtualX=(e.getX()-viewportOffsetX)/viewportScale;
         float virtualY=(e.getY()-viewportOffsetY)/viewportScale;
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
