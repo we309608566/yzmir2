@@ -29,10 +29,13 @@ public final class Mir2GameView extends View {
     private int facing = 4;
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
-    /** Temporary legacy rendering basis; NOT confirmed as the original client resolution. */
-    private static final float LEGACY_VIEW_WIDTH = 800f;
-    private static final float LEGACY_VIEW_HEIGHT = 480f;
+    /** Default logical scene size verified against LyoMir2Client startup defaults. */
+    private static final float SCENE_WIDTH = 1024f;
+    private static final float SCENE_HEIGHT = 768f;
     private float scale = 1f;
+    private float viewportScale = 1f;
+    private float viewportOffsetX = 0f;
+    private float viewportOffsetY = 0f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
         this(context, root, onExit, "", 0);
@@ -302,15 +305,24 @@ public final class Mir2GameView extends View {
             if(yTarget!=null && yTarget.canStand) playerY=ny;
             postInvalidateOnAnimation();
         }
-        canvas.drawColor(Color.rgb(25,32,24));
-        // Temporary legacy fallback only. Original per-scene dimensions remain unverified.
-        scale=Math.min(getWidth()/LEGACY_VIEW_WIDTH,getHeight()/LEGACY_VIEW_HEIGHT);
-        float tw=48*scale, th=32*scale;
-        float cx=getWidth()/2f, cy=getHeight()*0.43f;
+        canvas.drawColor(Color.BLACK);
+        // Match the PC client logical viewport; preserve aspect ratio and center it on device.
+        viewportScale=Math.min(getWidth()/SCENE_WIDTH,getHeight()/SCENE_HEIGHT);
+        if(viewportScale<=0f) return;
+        viewportOffsetX=(getWidth()-SCENE_WIDTH*viewportScale)*0.5f;
+        viewportOffsetY=(getHeight()-SCENE_HEIGHT*viewportScale)*0.5f;
+        canvas.save();
+        canvas.translate(viewportOffsetX,viewportOffsetY);
+        canvas.scale(viewportScale,viewportScale);
+        paint.setColor(Color.rgb(25,32,24));
+        canvas.drawRect(0,0,SCENE_WIDTH,SCENE_HEIGHT,paint);
+        scale=1f;
+        float tw=48f, th=32f;
+        float cx=SCENE_WIDTH/2f, cy=SCENE_HEIGHT*0.43f;
         if(map!=null) {
             // A 48x32 tile is a diamond: project map coordinates onto the
             // classic isometric screen plane instead of drawing a rectangular grid.
-            int radius=(int)((getWidth()/24f/getScaleSafe()+getHeight()/16f/getScaleSafe())*0.55f)+3;
+            int radius=(int)((SCENE_WIDTH/24f+SCENE_HEIGHT/16f)*0.55f)+3;
             int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
             int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
             // Ground and middle layers are separate passes, as in MapActor.mjs.
@@ -346,16 +358,17 @@ public final class Mir2GameView extends View {
             if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
         }
         drawJoystick(canvas);
-        paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
-        canvas.drawText(status,16,getHeight()-16,paint);
+        paint.setColor(Color.WHITE);paint.setTextSize(14f);paint.setStyle(Paint.Style.FILL);
+        canvas.drawText(status,16,SCENE_HEIGHT-16,paint);
         if(!characterName.isEmpty()) {
             paint.setColor(0xFFFFE2A3);
-            paint.setTextSize(16*getResources().getDisplayMetrics().density);
+            paint.setTextSize(16f);
             String[] jobs={"战士","法师","道士"};
-            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30*getResources().getDisplayMetrics().density,paint);
+            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30f,paint);
         }
-        paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
-        canvas.drawText("返回",getWidth()-72,42,paint);
+        paint.setColor(0xFFE8D2A0);paint.setTextSize(16f);
+        canvas.drawText("返回",SCENE_WIDTH-72,42,paint);
+        canvas.restore();
     }
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
@@ -380,36 +393,37 @@ public final class Mir2GameView extends View {
         paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
     }
     private void drawJoystick(Canvas c) {
-        float bx=joyBaseX>0?joyBaseX:112*getResources().getDisplayMetrics().density;
-        float by=joyBaseY>0?joyBaseY:getHeight()-112*getResources().getDisplayMetrics().density;
-        float radius=58*getResources().getDisplayMetrics().density;
+        float bx=joyBaseX>0?joyBaseX:112f;
+        float by=joyBaseY>0?joyBaseY:SCENE_HEIGHT-112f;
+        float radius=58f;
         paint.setStyle(Paint.Style.FILL);paint.setColor(0x55333333);c.drawCircle(bx,by,radius,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xAAE8D2A0);c.drawCircle(bx,by,radius,paint);
         float kx=joystickHeld?joyX:bx, ky=joystickHeld?joyY:by;
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22*getResources().getDisplayMetrics().density,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22f,paint);
         paint.setStyle(Paint.Style.FILL);
     }
     private void updateJoystickVector(float dx, float dy, float density) {
-        movement.setVector(dx,dy,58*density);
+        movement.setVector(dx,dy,58f);
         // Share the same inverse isometric projection as continuous movement.
         if(movement.isActive()) facing=movement.direction();
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-        float density=getResources().getDisplayMetrics().density;
+        float virtualX=(e.getX()-viewportOffsetX)/viewportScale;
+        float virtualY=(e.getY()-viewportOffsetY)/viewportScale;
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
-            if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
-            float baseX=112*density, baseY=getHeight()-112*density;
-            float dx=e.getX()-baseX, dy=e.getY()-baseY;
-            float hitRadius=92*density;
+            if(virtualX>SCENE_WIDTH-100f && virtualY<80f){if(onExit!=null)onExit.run();return true;}
+            float baseX=112f, baseY=SCENE_HEIGHT-112f;
+            float dx=virtualX-baseX, dy=virtualY-baseY;
+            float hitRadius=92f;
             if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
-            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=e.getX();joyY=e.getY();
-            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);
+            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=virtualX;joyY=virtualY;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,1f);
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
-            joyX=e.getX();joyY=e.getY();
-            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);invalidate();return true;
+            joyX=virtualX;joyY=virtualY;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,1f);invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
             joystickHeld=false;movement.release();invalidate();return true;
