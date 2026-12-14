@@ -271,7 +271,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** Server selection: original 800x600 client canvas; button coordinates are main-form absolute coordinates from FState.pas. */
     /** Server selection mirrors DrawSelectServerDialog in the original client. */
     private fun showServerSelection() {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -325,7 +324,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val tops = if (serverCount == 1) intArrayOf(204) else intArrayOf(190, 235, 280, 325, 100, 145)
             for (i in 0 until minOf(serverCount, 6)) {
                 val normal = try { uiAssets?.prgUse3(2) } catch (_: Exception) { null } ?: continue
-                val pressed = try { uiAssets?.prgUse3(3) } catch (_: Exception) { null }
                 val button = FrameLayout(this)
                 button.addView(ImageView(this).apply {
                     setImageBitmap(normal); scaleType = ImageView.ScaleType.FIT_XY
@@ -459,7 +457,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun requestAccount(type: String) {
-        val candidate = serverAddress.text.toString().trim().trimEnd('/')
+        val candidate = serverUrl.trim().trimEnd('/')
         val parsed = try { Uri.parse(candidate) } catch (_: Exception) { null }
         if (parsed == null || parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
             status.text = "服务器地址无效，请填写 http://IP:端口 或 https://域名"
