@@ -16,13 +16,13 @@ public final class Mir2GameView extends View {
     private final int characterJob;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
-    private Mir2MapReader.MapData map;
+    private volatile Mir2MapReader.MapData map;
     private Mir2WixWilReader tiles, smtiles, objects, hum;
     private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
     private long cachedBitmapBytes;
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
     private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
-    private String status = "正在读取本地传奇资源…";
+    private volatile String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
     private boolean joystickHeld;
     private long lastFrame;
