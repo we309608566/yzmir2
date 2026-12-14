@@ -14,11 +14,13 @@ import java.util.Locale;
 public final class Mir2UiAssets {
     private final Mir2WixWilReader chrSel;
     private final Mir2WixWilReader prgUse;
+    private final Mir2WixWilReader prgUse3;
     private final String sourceSummary;
 
-    private Mir2UiAssets(Mir2WixWilReader chrSel, Mir2WixWilReader prgUse, String summary) {
+    private Mir2UiAssets(Mir2WixWilReader chrSel, Mir2WixWilReader prgUse, Mir2WixWilReader prgUse3, String summary) {
         this.chrSel = chrSel;
         this.prgUse = prgUse;
+        this.prgUse3 = prgUse3;
         this.sourceSummary = summary;
     }
 
@@ -79,7 +81,7 @@ public final class Mir2UiAssets {
                 rejected.append(dir.getAbsolutePath()).append(" [").append(e.getMessage()).append("]; ");
             }
         }
-        String label = base.equals("chrsel") ? "ChrSel" : "Prguse";
+        String label = base.equals("chrsel") ? "ChrSel" : (base.equals("prguse3") ? "Prguse3" : "Prguse");
         throw new IOException("未找到可解码的原版 " + label + ".wil/.wix（需要图片索引 " + requiredIndex
                 + "）。检查结果：" + (rejected.length() == 0 ? "目录中没有同目录成对文件" : rejected.toString())
                 + "；请确认 /storage/emulated/0/mir2/ 中的 WIL 是完整素材文件，不是 0KB 或 133 字节 LFS 指针。");
@@ -107,6 +109,7 @@ public final class Mir2UiAssets {
 
     public Bitmap chrSel(int index) throws IOException { return chrSel.decode(index); }
     public Bitmap prgUse(int index) throws IOException { return prgUse.decode(index); }
+    public Bitmap prgUse3(int index) throws IOException { return prgUse3.decode(index); }
     public int chrSelCount() { return chrSel.imageCount(); }
     public int prgUseCount() { return prgUse.imageCount(); }
     public String sourceSummary() { return sourceSummary; }
