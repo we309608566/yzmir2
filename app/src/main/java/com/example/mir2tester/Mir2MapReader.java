@@ -33,6 +33,7 @@ public final class Mir2MapReader {
         int w=b.getShort(0)&0xffff, h=b.getShort(2)&0xffff;
         if(w<1||h<1||w>2048||h>2048) throw new IOException("Invalid MAP dimensions "+w+"x"+h);
         long cells=(long)w*h, payload=bytes.length-HEADER_SIZE;
+        if(cells>1_500_000L) throw new IOException("MAP tile count exceeds safety limit: "+cells);
         if(payload%cells!=0) throw new IOException("MAP payload is not evenly divisible by tile count");
         int stride=(int)(payload/cells);
         if(stride<12) throw new IOException("Unsupported MAP tile stride "+stride);

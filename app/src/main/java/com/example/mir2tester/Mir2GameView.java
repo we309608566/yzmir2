@@ -14,33 +14,46 @@ public final class Mir2GameView extends View {
     private final Runnable onExit;
     private final String characterName;
     private final int characterJob;
+    private final SavedCharacter restoredCharacter;
+    private volatile String currentMapId = "";
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
-    private Mir2MapReader.MapData map;
+    private volatile Mir2MapReader.MapData map;
     private Mir2WixWilReader tiles, smtiles, objects, hum;
     private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
     private long cachedBitmapBytes;
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
     private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
-    private String status = "正在读取本地传奇资源…";
+    private volatile String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
     private boolean joystickHeld;
     private long lastFrame;
     private int facing = 4;
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
+    /** Default logical scene size verified against LyoMir2Client startup defaults. */
+    private static final float SCENE_WIDTH = 1024f;
+    private static final float SCENE_HEIGHT = 768f;
     private float scale = 1f;
+    private float viewportScale = 1f;
+    private float viewportOffsetX = 0f;
+    private float viewportOffsetY = 0f;
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
         this(context, root, onExit, "", 0);
     }
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName, int characterJob) {
+        this(context, root, onExit, characterName, characterJob, null);
+    }
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName, int characterJob, SavedCharacter restoredCharacter) {
         super(context);
         this.root = root;
         this.onExit = onExit;
         this.characterName = characterName == null ? "" : characterName;
         this.characterJob = Math.max(0, Math.min(2, characterJob));
+        this.restoredCharacter = restoredCharacter;
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
         Thread loader = new Thread(this::loadResources, "mir2-resource-loader");
@@ -69,8 +82,19 @@ public final class Mir2GameView extends View {
             int spawnX = (loadedMap.width == 700 && loadedMap.height == 700) ? 350 : loadedMap.width / 2;
             int spawnY = (loadedMap.width == 700 && loadedMap.height == 700) ? 245 : loadedMap.height / 2;
             float[] spawn = findNearestWalkable(loadedMap, spawnX, spawnY);
+            currentMapId = mapFile.getName() == null ? "" : mapFile.getName();
             playerX = spawn[0];
             playerY = spawn[1];
+            if (restoredCharacter != null
+                    && currentMapId.equalsIgnoreCase(restoredCharacter.getMapId())
+                    && restoredCharacter.getX() >= 0 && restoredCharacter.getX() < loadedMap.width
+                    && restoredCharacter.getY() >= 0 && restoredCharacter.getY() < loadedMap.height) {
+                Mir2MapReader.Tile savedTile = loadedMap.at(restoredCharacter.getX(), restoredCharacter.getY());
+                if (savedTile != null && savedTile.canStand) {
+                    playerX = restoredCharacter.getX();
+                    playerY = restoredCharacter.getY();
+                }
+            }
             tiles = openLibrary(files, "tiles");
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
@@ -270,6 +294,32 @@ public final class Mir2GameView extends View {
 
     private float getScaleSafe() { return Math.max(0.25f, scale); }
 
+    /** Keep rendering and input on the same logical-to-device transform, including resize frames. */
+    private boolean updateViewportTransform() {
+        int width=getWidth(), height=getHeight();
+        if(width<=0 || height<=0) {
+            viewportScale=0f;
+            viewportOffsetX=0f;
+            viewportOffsetY=0f;
+            return false;
+        }
+        float fit=Math.min(width/SCENE_WIDTH,height/SCENE_HEIGHT);
+        if(fit>=1f) fit=Math.max(1f,(float)Math.floor(fit));
+        if(fit<=0f || Float.isNaN(fit) || Float.isInfinite(fit)) {
+            viewportScale=0f;
+            return false;
+        }
+        viewportScale=fit;
+        viewportOffsetX=(width-SCENE_WIDTH*fit)*0.5f;
+        viewportOffsetY=(height-SCENE_HEIGHT*fit)*0.5f;
+        return true;
+    }
+
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        super.onSizeChanged(w,h,oldw,oldh);
+        updateViewportTransform();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         long now=SystemClock.uptimeMillis();
@@ -299,14 +349,21 @@ public final class Mir2GameView extends View {
             if(yTarget!=null && yTarget.canStand) playerY=ny;
             postInvalidateOnAnimation();
         }
-        canvas.drawColor(Color.rgb(25,32,24));
-        scale=Math.min(getWidth()/800f,getHeight()/480f);
-        float tw=48*scale, th=32*scale;
-        float cx=getWidth()/2f, cy=getHeight()*0.43f;
+        canvas.drawColor(Color.BLACK);
+        // Match the PC client logical viewport; preserve aspect ratio and center it on device.
+        if(!updateViewportTransform()) return;
+        canvas.save();
+        canvas.translate(viewportOffsetX,viewportOffsetY);
+        canvas.scale(viewportScale,viewportScale);
+        paint.setColor(Color.rgb(25,32,24));
+        canvas.drawRect(0,0,SCENE_WIDTH,SCENE_HEIGHT,paint);
+        scale=1f;
+        float tw=48f, th=32f;
+        float cx=SCENE_WIDTH/2f, cy=SCENE_HEIGHT*0.43f;
         if(map!=null) {
             // A 48x32 tile is a diamond: project map coordinates onto the
             // classic isometric screen plane instead of drawing a rectangular grid.
-            int radius=(int)((getWidth()/24f/getScaleSafe()+getHeight()/16f/getScaleSafe())*0.55f)+3;
+            int radius=(int)((SCENE_WIDTH/24f+SCENE_HEIGHT/16f)*0.55f)+3;
             int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
             int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
             // Ground and middle layers are separate passes, as in MapActor.mjs.
@@ -342,17 +399,23 @@ public final class Mir2GameView extends View {
             if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
         }
         drawJoystick(canvas);
-        paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
-        canvas.drawText(status,16,getHeight()-16,paint);
+        paint.setColor(Color.WHITE);paint.setTextSize(14f);paint.setStyle(Paint.Style.FILL);
+        canvas.drawText(status,16,SCENE_HEIGHT-16,paint);
         if(!characterName.isEmpty()) {
             paint.setColor(0xFFFFE2A3);
-            paint.setTextSize(16*getResources().getDisplayMetrics().density);
+            paint.setTextSize(16f);
             String[] jobs={"战士","法师","道士"};
-            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30*getResources().getDisplayMetrics().density,paint);
+            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30f,paint);
         }
-        paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
-        canvas.drawText("返回",getWidth()-72,42,paint);
+        paint.setColor(0xFFE8D2A0);paint.setTextSize(16f);
+        canvas.drawText("返回",SCENE_WIDTH-72,42,paint);
+        canvas.restore();
     }
+
+    public boolean isSceneReady() { return map != null && !currentMapId.isEmpty(); }
+    public int savedPlayerX() { return Math.round(playerX); }
+    public int savedPlayerY() { return Math.round(playerY); }
+    public String savedMapId() { return currentMapId; }
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
         float x=cx-24*scale,y=cy-12*scale;
@@ -376,38 +439,38 @@ public final class Mir2GameView extends View {
         paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
     }
     private void drawJoystick(Canvas c) {
-        float bx=joyBaseX>0?joyBaseX:112*getResources().getDisplayMetrics().density;
-        float by=joyBaseY>0?joyBaseY:getHeight()-112*getResources().getDisplayMetrics().density;
-        float radius=58*getResources().getDisplayMetrics().density;
+        float bx=joyBaseX>0?joyBaseX:112f;
+        float by=joyBaseY>0?joyBaseY:SCENE_HEIGHT-112f;
+        float radius=58f;
         paint.setStyle(Paint.Style.FILL);paint.setColor(0x55333333);c.drawCircle(bx,by,radius,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xAAE8D2A0);c.drawCircle(bx,by,radius,paint);
         float kx=joystickHeld?joyX:bx, ky=joystickHeld?joyY:by;
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22*getResources().getDisplayMetrics().density,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22f,paint);
         paint.setStyle(Paint.Style.FILL);
     }
     private void updateJoystickVector(float dx, float dy, float density) {
-        movement.setVector(dx,dy,58*density);
+        movement.setVector(dx,dy,58f);
         // Share the same inverse isometric projection as continuous movement.
         if(movement.isActive()) facing=movement.direction();
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-        float density=getResources().getDisplayMetrics().density;
+        if(!updateViewportTransform()) return false;
+        float virtualX=(e.getX()-viewportOffsetX)/viewportScale;
+        float virtualY=(e.getY()-viewportOffsetY)/viewportScale;
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
-            if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
-            // Only the visible lower-left joystick hit area starts movement.
-            // Taps on the map/status area must not unexpectedly move the actor.
-            float baseX=112*density, baseY=getHeight()-112*density;
-            float dx=e.getX()-baseX, dy=e.getY()-baseY;
-            float hitRadius=92*density;
+            if(virtualX>SCENE_WIDTH-100f && virtualY<80f){if(onExit!=null)onExit.run();return true;}
+            float baseX=112f, baseY=SCENE_HEIGHT-112f;
+            float dx=virtualX-baseX, dy=virtualY-baseY;
+            float hitRadius=92f;
             if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
-            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=e.getX();joyY=e.getY();
-            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);
+            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=virtualX;joyY=virtualY;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,1f);
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
-            joyX=e.getX();joyY=e.getY();
-            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);invalidate();return true;
+            joyX=virtualX;joyY=virtualY;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,1f);invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
             joystickHeld=false;movement.release();invalidate();return true;

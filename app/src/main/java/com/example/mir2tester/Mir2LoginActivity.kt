@@ -154,7 +154,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
 
-    /** First native entry screen: three choices; only single-player proceeds to account login. */
+    /** Entry screen keeps single-player, LAN, save/load and the independent material preview entry. */
     private fun showMainMenu() {
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
@@ -170,11 +170,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setShadowLayer(5f, 2f, 3f, Color.BLACK)
         }
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
-        val labels = listOf("单机游戏", "局域网联机", "游戏存档")
+        val labels = listOf("单机游戏", "局域网联机", "游戏存/读档", "素材预览")
         val actions = listOf<() -> Unit>(
             { showLocalCharacterSelection() },
             { showLogin() },
-            { statusToast("游戏存档入口已保留，存档功能尚未接入") }
+            { statusToast("游戏存档入口已保留，完整存档管理尚未接入") },
+            { startActivity(Intent(this, MainActivity::class.java)) }
         )
         for (i in labels.indices) {
             val idx = 161 + i
@@ -197,14 +198,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 typeface = Typeface.create("serif", Typeface.BOLD)
                 setShadowLayer(3f, 1f, 2f, Color.BLACK)
             }, FrameLayout.LayoutParams(-1, -1))
-            button.setOnTouchListener { v, e ->
-                when (e.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> { v.alpha = 0.72f; v.scaleX = 0.97f; v.scaleY = 0.97f }
-                    android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; actions[i](); return@setOnTouchListener true }
-                    android.view.MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }
-                }
-                true
-            }
+            Mir2Hotspot.bind(button, 0.72f) { actions[i]() }
             val w = bitmap?.width?.coerceIn(170, 280) ?: 230
             val h = bitmap?.height?.coerceIn(42, 76) ?: 56
             frame.addView(button, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
@@ -278,175 +272,156 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** Server selection: original 800x600 client canvas; button coordinates are main-form absolute coordinates from FState.pas. */
+    /** Server selection mirrors DrawSelectServerDialog in the original client. */
     private fun showServerSelection() {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            val logicalWidth = 1024f
+            val logicalHeight = 768f
+            val scale = minOf(frame.width / logicalWidth, frame.height / logicalHeight)
             if (scale <= 0f) return@post
-            fun px(v: Int) = (v * scale).toInt()
+            val density = resources.displayMetrics.density
+            fun d(v: Int) = (v * density).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            frame.addView(canvas, FrameLayout.LayoutParams(d(1024), d(768), Gravity.TOP or Gravity.LEFT))
+            canvas.pivotX = 0f
+            canvas.pivotY = 0f
+            val viewScale = scale / density
+            canvas.scaleX = viewScale
+            canvas.scaleY = viewScale
+            canvas.translationX = (frame.width - d(800) * viewScale) / 2f
+            canvas.translationY = (frame.height - d(600) * viewScale) / 2f
 
-            val panelBitmap = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+            val panelBitmap = try { uiAssets?.prgUse(256) } catch (_: Exception) { null }
             if (panelBitmap == null) {
                 canvas.addView(TextView(this).apply {
-                    text = "原版选区素材 WMainImages[160] 未加载：${uiAssetError ?: "请检查 Prguse.wil/.wix"}"
+                    text = "原版选区面板 Prguse[256] 未加载：${uiAssetError ?: "请检查 Prguse.wil/.wix"}"
                     gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
             }
-            val panelX = (800 - panelBitmap.width) / 2
-            val panelY = (600 - panelBitmap.height) / 2
+            val panelX = (1024 - panelBitmap.width) / 2
+            val panelY = (768 - panelBitmap.height) / 2
             canvas.addView(ImageView(this).apply {
                 setImageBitmap(panelBitmap); scaleType = ImageView.ScaleType.FIT_XY
-            }, FrameLayout.LayoutParams(px(panelBitmap.width), px(panelBitmap.height), Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(panelX); topMargin = px(panelY)
+            }, FrameLayout.LayoutParams(d(panelBitmap.width), d(panelBitmap.height), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = d(panelX); topMargin = d(panelY)
             })
-
-            // Delphi FState.pas assigns these positions on the 800x600 main form, not relative to the panel bitmap.
-            val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
-            val activeServerCount = 1 // 当前 jootm2 服务端只配置一个游戏区
-            for (i in 0 until activeServerCount) {
-                val bmp = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null } ?: continue
-                val (x, y) = positions[i]
-                val button = FrameLayout(this)
-                button.addView(ImageView(this).apply {
-                    setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(-1, -1))
-                button.addView(TextView(this).apply {
-                    text = "东夷蛮荒一区"; gravity = Gravity.CENTER
-                    textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
-                }, FrameLayout.LayoutParams(-1, -1))
-                button.setOnTouchListener { v, e ->
-                    when (e.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.68f
-                        android.view.MotionEvent.ACTION_UP -> {
-                            v.alpha = 1f
-                            serverChosen = true
-                            connection.send("listCharacters")
-                            return@setOnTouchListener true
-                        }
-                        android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
-                    }
-                    true
-                }
-                canvas.addView(button, FrameLayout.LayoutParams(px(bmp.width), px(bmp.height), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(x); topMargin = px(y)
-                })
-            }
 
             val closeBmp = try { uiAssets?.prgUse(64) } catch (_: Exception) { null }
             if (closeBmp != null) {
                 val close = ImageButton(this).apply {
                     setImageBitmap(closeBmp); scaleType = ImageView.ScaleType.FIT_XY
                     setBackgroundColor(Color.TRANSPARENT)
-                    setOnTouchListener { v, e ->
-                        when (e.action) {
-                            android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.7f
-                            android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; finish(); return@setOnTouchListener true }
-                            android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
-                        }
-                        true
-                    }
+                    Mir2Hotspot.bind(this, 0.7f) { finish() }
                 }
-                canvas.addView(close, FrameLayout.LayoutParams(px(closeBmp.width), px(closeBmp.height), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(448); topMargin = px(33)
+                canvas.addView(close, FrameLayout.LayoutParams(d(closeBmp.width), d(closeBmp.height), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = d(panelX + 245); topMargin = d(panelY + 31)
+                })
+            }
+
+            val serverCount = 1
+            val tops = if (serverCount == 1) intArrayOf(204) else intArrayOf(190, 235, 280, 325, 100, 145)
+            for (i in 0 until minOf(serverCount, 6)) {
+                val normal = try { uiAssets?.prgUse3(2) } catch (_: Exception) { null } ?: continue
+                val button = FrameLayout(this)
+                button.addView(ImageView(this).apply {
+                    setImageBitmap(normal); scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(-1, -1))
+                button.addView(TextView(this).apply {
+                    text = "东夷蛮荒一区"; gravity = Gravity.CENTER
+                    textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(242, 244, 147)); setShadowLayer(2f, 1f, 1f, Color.BLACK)
+                }, FrameLayout.LayoutParams(-1, -1))
+                Mir2Hotspot.bind(button, 0.68f) {
+                    serverChosen = true
+                    connection.send("listCharacters")
+                }
+                canvas.addView(button, FrameLayout.LayoutParams(d(normal.width), d(normal.height), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = d(panelX + 65); topMargin = d(panelY + tops[i])
                 })
             }
         }
     }
 
-    /** Original Delphi login composition: ChrSel[22] + Prguse[60,61,62,53,64]. */
+    /** Original login composition from Main.LoginUi.Classic.cs. */
     private fun showLogin() {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.BLACK)
-        }
         val assets = uiAssets
-        if (assets != null) {
-            try {
-                val bg = assets.chrSel(22)
-                if (bg != null) {
-                    val drawable = BitmapDrawable(resources, bg)
-                    drawable.gravity = Gravity.FILL
-                    root.background = drawable
-                }
-            } catch (_: Exception) { }
+        val screen = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val bg = try { assets?.chrSel(22) } catch (_: Exception) { null }
+        if (bg != null) {
+            screen.addView(ImageView(this).apply {
+                setImageBitmap(bg)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, FrameLayout.LayoutParams(-1, -1))
         }
-        val panel = FrameLayout(this)
-        val panelBg = try { assets?.prgUse(60) } catch (_: Exception) { null }
-        if (panelBg != null) panel.background = BitmapDrawable(resources, panelBg)
+
+        val panelBitmap = try { assets?.prgUse3(18) } catch (_: Exception) { null }
+        if (panelBitmap == null) {
+            status = TextView(this).apply {
+                text = "原版登录面板 Prguse3[18] 未加载：${uiAssetError ?: "请检查 Data/Prguse3.wil/.wix"}"
+                textSize = 14f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            }
+            screen.addView(status, FrameLayout.LayoutParams(-1, -1))
+            setContentView(screen)
+            return
+        }
+
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
+        val panel = FrameLayout(this).apply {
+            background = BitmapDrawable(resources, panelBitmap)
+        }
         username = edit("账号").apply {
-            textSize = 12f
-            setPadding(d(3), 0, d(3), 0)
-            setBackgroundColor(Color.BLACK)
+            textSize = 12f; setPadding(d(3), 0, d(3), 0); setBackgroundColor(Color.BLACK)
         }
         password = edit("密码").apply {
-            textSize = 12f
-            setPadding(d(3), 0, d(3), 0)
-            setBackgroundColor(Color.BLACK)
+            textSize = 12f; setPadding(d(3), 0, d(3), 0); setBackgroundColor(Color.BLACK)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        panel.addView(username, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(98); topMargin = d(86)
+        // Coordinates and dimensions are the original classic login dialog's offsets.
+        panel.addView(username, FrameLayout.LayoutParams(d(136), d(16), Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = d(125); topMargin = d(75)
         })
-        panel.addView(password, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(98); topMargin = d(118)
+        panel.addView(password, FrameLayout.LayoutParams(d(136), d(16), Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = d(125); topMargin = d(107)
         })
         username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
         password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
-        addOriginalButton(panel, assets, 62, 171, 165) { submitLogin() }
-        addOriginalButton(panel, assets, 61, 24, 207) { showRegisterDialog() }
-        addOriginalButton(panel, assets, 53, 111, 207) {
-            status.text = "原版改密窗口资源已识别，改密协议尚未由服务端开放"
+
+        addOriginalButton(panel, assets, 61, 32, 172) { showRegisterDialog() }
+        addOriginalButton(panel, assets, 10, 164, 172, archive3 = true) { submitLogin() }
+        addOriginalButton(panel, assets, 28, 164, 215, archive3 = true) {
+            statusToast("原版改密界面入口已识别")
         }
-        addOriginalButton(panel, assets, 64, 252, 28) { finish() }
-        root.addView(panel, LinearLayout.LayoutParams(d(296), d(254)))
-        serverAddress = edit("服务器地址，例如 http://192.168.1.10:8080").apply {
-            textSize = 12f
-            setSingleLine(true)
-            setText(serverUrl)
-            setPadding(d(8), 0, d(8), 0)
-        }
-        root.addView(serverAddress, LinearLayout.LayoutParams(d(296), d(38)).apply {
-            topMargin = d(8)
-        })
+        addOriginalButton(panel, assets, 64, 258, 24) { finish() }
+
+        screen.addView(panel, FrameLayout.LayoutParams(d(panelBitmap.width), d(panelBitmap.height), Gravity.CENTER))
         status = TextView(this).apply {
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}" else "原版登录素材已加载：${assets.sourceSummary()}\n请确认服务器地址后登录或注册"
+            textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}"
+                else "登录素材：${assets.sourceSummary()}"
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, d(30)))
-        setContentView(root)
+        screen.addView(status, FrameLayout.LayoutParams(-1, d(34), Gravity.BOTTOM))
+        setContentView(screen)
     }
 
     private fun addOriginalButton(
-        panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int, x: Int, y: Int, action: () -> Unit
+        panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int, x: Int, y: Int,
+        archive3: Boolean = false, action: () -> Unit
     ) {
-        val bitmap = try { assets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
+        val bitmap = try {
+            if (archive3) assets?.prgUse3(imageIndex) else assets?.prgUse(imageIndex)
+        } catch (_: Exception) { null } ?: return
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
         val button = ImageButton(this).apply {
             setImageBitmap(bitmap)
-            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            scaleType = ImageView.ScaleType.FIT_XY
             setBackgroundColor(Color.TRANSPARENT)
             alpha = 1f
-            setOnTouchListener { view, event ->
-                when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> view.alpha = 0.72f
-                    android.view.MotionEvent.ACTION_UP -> { view.alpha = 1f; action(); return@setOnTouchListener true }
-                    android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 1f
-                }
-                true
-            }
+            Mir2Hotspot.bind(this, 0.72f, action)
         }
         panel.addView(button, FrameLayout.LayoutParams(d(bitmap.width), d(bitmap.height), Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = d(x); topMargin = d(y)
@@ -483,7 +458,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun requestAccount(type: String) {
-        val candidate = serverAddress.text.toString().trim().trimEnd('/')
+        val candidate = serverUrl.trim().trimEnd('/')
         val parsed = try { Uri.parse(candidate) } catch (_: Exception) { null }
         if (parsed == null || parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
             status.text = "服务器地址无效，请填写 http://IP:端口 或 https://域名"

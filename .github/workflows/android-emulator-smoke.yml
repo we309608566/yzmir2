@@ -3,6 +3,8 @@ name: Android Emulator Visual Smoke
 on:
   push:
     branches: ["main"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -62,12 +64,12 @@ jobs:
             sleep 20
             adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
             # MANAGE_EXTERNAL_STORAGE is a UID-scoped special app-op on recent Android.
-            adb shell appops set --uid com.yzmir2.android MANAGE_EXTERNAL_STORAGE allow
-            adb shell appops get --uid com.yzmir2.android > artifacts/appops.txt
-            adb shell am force-stop com.yzmir2.android
-            adb shell am start -W -n com.yzmir2.android/com.example.mir2tester.Mir2LoginActivity > artifacts/activity-start.txt
+            adb shell appops set --uid com.mir2.android MANAGE_EXTERNAL_STORAGE allow
+            adb shell appops get --uid com.mir2.android > artifacts/appops.txt
+            adb shell am force-stop com.mir2.android
+            adb shell am start -W -n com.mir2.android/com.example.mir2tester.Mir2LoginActivity > artifacts/activity-start.txt
             sleep 12
-            adb shell pidof com.yzmir2.android > artifacts/process.txt
+            adb shell pidof com.mir2.android > artifacts/process.txt
             adb shell dumpsys activity activities > artifacts/activities.txt
             adb shell dumpsys window windows > artifacts/windows.txt
             adb exec-out screencap -p > artifacts/startup.png
