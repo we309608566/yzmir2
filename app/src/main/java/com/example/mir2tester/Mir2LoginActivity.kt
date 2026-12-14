@@ -197,14 +197,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 typeface = Typeface.create("serif", Typeface.BOLD)
                 setShadowLayer(3f, 1f, 2f, Color.BLACK)
             }, FrameLayout.LayoutParams(-1, -1))
-            button.setOnTouchListener { v, e ->
-                when (e.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> { v.alpha = 0.72f; v.scaleX = 0.97f; v.scaleY = 0.97f }
-                    android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; actions[i](); return@setOnTouchListener true }
-                    android.view.MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }
-                }
-                true
-            }
+            Mir2Hotspot.bind(button, 0.72f) { actions[i]() }
             val w = bitmap?.width?.coerceIn(170, 280) ?: 230
             val h = bitmap?.height?.coerceIn(42, 76) ?: 56
             frame.addView(button, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
@@ -285,9 +278,18 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
             if (scale <= 0f) return@post
-            fun px(v: Int) = (v * scale).toInt()
+            // Keep every control and hit rectangle in original 800x600 client coordinates.
+            // Scaling the parent view (rather than rounding each child coordinate) keeps
+            // rendered bitmap bounds and Android's transformed touch dispatch identical.
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            frame.addView(canvas, FrameLayout.LayoutParams(800, 600, Gravity.TOP or Gravity.LEFT))
+            canvas.pivotX = 0f
+            canvas.pivotY = 0f
+            canvas.scaleX = scale
+            canvas.scaleY = scale
+            canvas.translationX = (frame.width - 800f * scale) / 2f
+            canvas.translationY = (frame.height - 600f * scale) / 2f
+            fun px(v: Int) = v
 
             val panelBitmap = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
             if (panelBitmap == null) {
@@ -320,18 +322,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
                 }, FrameLayout.LayoutParams(-1, -1))
-                button.setOnTouchListener { v, e ->
-                    when (e.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.68f
-                        android.view.MotionEvent.ACTION_UP -> {
-                            v.alpha = 1f
-                            serverChosen = true
-                            connection.send("listCharacters")
-                            return@setOnTouchListener true
-                        }
-                        android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
-                    }
-                    true
+                Mir2Hotspot.bind(button, 0.68f) {
+                    serverChosen = true
+                    connection.send("listCharacters")
                 }
                 canvas.addView(button, FrameLayout.LayoutParams(px(bmp.width), px(bmp.height), Gravity.TOP or Gravity.LEFT).apply {
                     leftMargin = px(x); topMargin = px(y)
@@ -343,14 +336,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 val close = ImageButton(this).apply {
                     setImageBitmap(closeBmp); scaleType = ImageView.ScaleType.FIT_XY
                     setBackgroundColor(Color.TRANSPARENT)
-                    setOnTouchListener { v, e ->
-                        when (e.action) {
-                            android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.7f
-                            android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; finish(); return@setOnTouchListener true }
-                            android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
-                        }
-                        true
-                    }
+                    Mir2Hotspot.bind(this, 0.7f) { finish() }
                 }
                 canvas.addView(close, FrameLayout.LayoutParams(px(closeBmp.width), px(closeBmp.height), Gravity.TOP or Gravity.LEFT).apply {
                     leftMargin = px(448); topMargin = px(33)
@@ -432,21 +418,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int, x: Int, y: Int, action: () -> Unit
     ) {
         val bitmap = try { assets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
-        val density = resources.displayMetrics.density
-        fun d(v: Int) = (v * density).toInt()
+        // The bitmap button and its hit zone share the exact same source-pixel bounds.
+        // Do not multiply source coordinates by display density: the parent scene transform
+        // is responsible for fitting the logical client canvas to the device.
+        fun d(v: Int) = v
         val button = ImageButton(this).apply {
             setImageBitmap(bitmap)
             scaleType = android.widget.ImageView.ScaleType.FIT_XY
             setBackgroundColor(Color.TRANSPARENT)
             alpha = 1f
-            setOnTouchListener { view, event ->
-                when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> view.alpha = 0.72f
-                    android.view.MotionEvent.ACTION_UP -> { view.alpha = 1f; action(); return@setOnTouchListener true }
-                    android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 1f
-                }
-                true
-            }
+            Mir2Hotspot.bind(this, 0.72f, action)
         }
         panel.addView(button, FrameLayout.LayoutParams(d(bitmap.width), d(bitmap.height), Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = d(x); topMargin = d(y)
