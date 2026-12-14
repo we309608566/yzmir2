@@ -57,11 +57,14 @@ object Mir2MapDecoder {
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val width = buffer.getShort(0).toInt() and 0xffff
         val height = buffer.getShort(2).toInt() and 0xffff
-        if (width == 0 || height == 0) {
+        if (width == 0 || height == 0 || width > 2048 || height > 2048) {
             throw IOException("Invalid MAP dimensions: ${width}x${height}")
         }
 
         val cellCount = width.toLong() * height.toLong()
+        if (cellCount > 1_500_000L) {
+            throw IOException("MAP tile count exceeds safety limit: $cellCount")
+        }
         val payloadSize = bytes.size - HEADER_SIZE
         if (payloadSize.toLong() % cellCount != 0L) {
             throw IOException("MAP payload is not divisible by tile count")
