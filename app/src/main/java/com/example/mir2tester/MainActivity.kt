@@ -293,15 +293,21 @@ class MainActivity : Activity() {
         var panelTitle = "人物"
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val hits = mutableListOf<Pair<RectF, String>>()
-        private var sx = 1f
-        private var sy = 1f
+        private var sceneScale = 1f
+        private var sceneOffsetX = 0f
+        private var sceneOffsetY = 0f
+        private var pressedAction: String? = null
+        private var activePointerId = -1
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            sx = width / 960f
-            sy = height / 540f
+            // Preserve the 16:9 logical layout. The same transform is inverted for hit tests.
+            sceneScale = minOf(width / 960f, height / 540f).coerceAtLeast(0.0001f)
+            sceneOffsetX = (width - 960f * sceneScale) / 2f
+            sceneOffsetY = (height - 540f * sceneScale) / 2f
             canvas.save()
-            canvas.scale(sx, sy)
+            canvas.translate(sceneOffsetX, sceneOffsetY)
+            canvas.scale(sceneScale, sceneScale)
             hits.clear()
             when (screen) {
                 Screen.RESOURCE -> drawResource(canvas)
@@ -465,14 +471,46 @@ class MainActivity : Activity() {
             button(c, "返回游戏", 400f, 390f, 160f, 40f, "back")
         }
 
+        private fun hitAt(viewX: Float, viewY: Float): String? {
+            val x = (viewX - sceneOffsetX) / sceneScale
+            val y = (viewY - sceneOffsetY) / sceneScale
+            if (x < 0f || y < 0f || x >= 960f || y >= 540f) return null
+            return hits.lastOrNull { it.first.contains(x, y) }?.second
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action == MotionEvent.ACTION_UP) {
-                val x = event.x / sx
-                val y = event.y / sy
-                val hit = hits.lastOrNull { it.first.contains(x, y) }
-                if (hit != null) handleAction(hit.second)
-                return true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    activePointerId = event.getPointerId(0)
+                    pressedAction = hitAt(event.x, event.y)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val index = event.findPointerIndex(activePointerId)
+                    pressedAction = if (index >= 0) hitAt(event.getX(index), event.getY(index)) else null
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val index = event.findPointerIndex(activePointerId)
+                    val released = if (index >= 0) hitAt(event.getX(index), event.getY(index)) else null
+                    val action = pressedAction?.takeIf { it == released }
+                    pressedAction = null
+                    activePointerId = -1
+                    if (action != null) handleAction(action)
+                    performClick()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    pressedAction = null
+                    activePointerId = -1
+                    return true
+                }
             }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
             return true
         }
     }
