@@ -154,7 +154,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
 
-    /** First native entry screen: three choices; only single-player proceeds to account login. */
+    /** Entry screen keeps single-player, LAN, save/load and the independent material preview entry. */
     private fun showMainMenu() {
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
@@ -170,11 +170,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setShadowLayer(5f, 2f, 3f, Color.BLACK)
         }
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
-        val labels = listOf("单机游戏", "局域网联机", "游戏存档")
+        val labels = listOf("单机游戏", "局域网联机", "游戏存/读档", "素材预览")
         val actions = listOf<() -> Unit>(
             { showLocalCharacterSelection() },
             { showLogin() },
-            { statusToast("游戏存档入口已保留，存档功能尚未接入") }
+            { statusToast("游戏存档入口已保留，完整存档管理尚未接入") },
+            { startActivity(Intent(this, MainActivity::class.java)) }
         )
         for (i in labels.indices) {
             val idx = 161 + i
