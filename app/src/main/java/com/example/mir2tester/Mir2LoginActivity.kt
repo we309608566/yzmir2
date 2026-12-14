@@ -319,8 +319,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }, FrameLayout.LayoutParams(-1, -1))
                 button.addView(TextView(this).apply {
                     text = "东夷蛮荒一区"; gravity = Gravity.CENTER
-                    textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
+                    textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f, 1f, 2f, Color.BLACK)
                 }, FrameLayout.LayoutParams(-1, -1))
                 Mir2Hotspot.bind(button, 0.68f) {
                     serverChosen = true
@@ -418,10 +418,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int, x: Int, y: Int, action: () -> Unit
     ) {
         val bitmap = try { assets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
-        // The bitmap button and its hit zone share the exact same source-pixel bounds.
-        // Do not multiply source coordinates by display density: the parent scene transform
-        // is responsible for fitting the logical client canvas to the device.
-        fun d(v: Int) = v
+        // Keep bitmap dimensions and their hit rectangle in the same density-scaled
+        // coordinate space as the login panel and its edit controls.
+        val density = resources.displayMetrics.density
+        fun d(v: Int) = (v * density).toInt()
         val button = ImageButton(this).apply {
             setImageBitmap(bitmap)
             scaleType = android.widget.ImageView.ScaleType.FIT_XY
