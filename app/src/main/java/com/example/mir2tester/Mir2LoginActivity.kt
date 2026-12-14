@@ -276,14 +276,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
-            val logicalWidth = 800f
-            val logicalHeight = 600f
+            val logicalWidth = 1024f
+            val logicalHeight = 768f
             val scale = minOf(frame.width / logicalWidth, frame.height / logicalHeight)
             if (scale <= 0f) return@post
             val density = resources.displayMetrics.density
             fun d(v: Int) = (v * density).toInt()
             val canvas = FrameLayout(this)
-            frame.addView(canvas, FrameLayout.LayoutParams(d(800), d(600), Gravity.TOP or Gravity.LEFT))
+            frame.addView(canvas, FrameLayout.LayoutParams(d(1024), d(768), Gravity.TOP or Gravity.LEFT))
             canvas.pivotX = 0f
             canvas.pivotY = 0f
             val viewScale = scale / density
@@ -300,8 +300,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
             }
-            val panelX = (800 - panelBitmap.width) / 2
-            val panelY = (600 - panelBitmap.height) / 2
+            val panelX = (1024 - panelBitmap.width) / 2
+            val panelY = (768 - panelBitmap.height) / 2
             canvas.addView(ImageView(this).apply {
                 setImageBitmap(panelBitmap); scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(d(panelBitmap.width), d(panelBitmap.height), Gravity.TOP or Gravity.LEFT).apply {
