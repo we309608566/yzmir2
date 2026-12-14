@@ -26,5 +26,7 @@
 - 用户的 800×600 是待验证猜测，不是既定参数。
 - `legend176/LegendOfMir2_VC` 的 `LegendOfMir2_Client/Define.h` 定义 `_CLIP_WIDTH=800`、`_CLIP_HEIGHT=492`，并另定义 `_LOGIN_SCREEN_WIDTH=640`、`_LOGIN_SCREEN_HEIGHT=480`。这证明该参考版本区分游戏裁剪区和登录界面，但不能外推到十周年客户端。
 - 用户的 `we309608566/mir2` 资源仓库包含 Data/WIX/WIL/MAP 等资源，但当前检查到的跟踪文件树没有 `Mir2Config.ini`、`_LOGIN_SCREEN_WIDTH`、`_CLIP_WIDTH` 等可确认窗口尺寸的原版配置/源码证据。
+- 另一个参考仓库 `we309608566/cocos2dx_LegendOfMir_pc_mobile` 的 `client/config.json` 与 `client/MirApp/config.json` 都将 Cocos 项目初始窗口设为 1024×768；`ConfigParser.cpp` 在配置缺失时默认 960×640。这是该 Cocos 工程自己的窗口/设计尺寸，不能当作十周年原版客户端尺寸，但证明同一传奇相关工程也存在独立的项目画布设定。
+- 当前 Android 工程的测试依赖为 JUnit 4.13.2；已为 MAP 解码器补充尺寸上限和瓦片总量上限测试。
 - `we309608566/yzmir2` 是当前 Android Kotlin 工程；本轮已撤销将 `Mir2GameView` 强制固定为 800×600 的改动。临时 800×480 仅为旧代码的过渡回退，不能作为原版结论。
 - 待查证材料：十周年客户端 EXE/DLL 的窗口创建与 DirectDraw/Direct3D 初始化、配置文件（如 Mir2Config.ini/Mir2Test.ini 或该版本实际配置名）、登录/游戏窗口客户区截图与资源坐标配置。
