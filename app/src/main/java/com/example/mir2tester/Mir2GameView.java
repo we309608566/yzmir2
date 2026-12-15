@@ -31,7 +31,8 @@ public final class Mir2GameView extends View {
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
     private float scale = 1f;
-    private final Mir2Viewport viewport = new Mir2Viewport();\n    private final Mir2Camera camera = new Mir2Camera();
+    private final Mir2Viewport viewport = new Mir2Viewport();
+    private final Mir2Camera camera = new Mir2Camera();
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
         this(context, root, onExit, "", 0);
