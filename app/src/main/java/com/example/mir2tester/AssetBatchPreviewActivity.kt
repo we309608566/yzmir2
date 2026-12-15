@@ -196,7 +196,7 @@ class AssetBatchPreviewActivity : Activity() {
             showImage(0)
             refreshThumbnails()
         } catch (e: Exception) {
-            currentLibrary = lib; reader = null; imageCount = 0; imageIndex = 0; image.setImageDrawable(null)
+            currentLibrary = lib; reader = null; imageCount = 0; imageIndex = 0; releaseDisplayedBitmap()
             refreshThumbnails()
             status.text = "加载失败：${lib.wil.name} · ${e.javaClass.simpleName}: ${e.message}"
         }
@@ -270,17 +270,17 @@ class AssetBatchPreviewActivity : Activity() {
 
     private fun showMapSummary(selected: File? = maps.firstOrNull()) {
         if (selected == null) {
-            image.setImageDrawable(null); thumbnailBitmaps.clear(); (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged(); thumbnailGrid.visibility = View.GONE; status.text = "没有找到 MAP 文件。地图画面还需关联对应 WIL 地砖图集。"; return
+            releaseDisplayedBitmap(); clearThumbnailBitmaps(); (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged(); thumbnailGrid.visibility = View.GONE; status.text = "没有找到 MAP 文件。地图画面还需关联对应 WIL 地砖图集。"; return
         }
         val map = selected
         try {
             val data = Mir2MapDecoder.decode(map)
             val sample = data.tiles[0][0]
-            image.setImageDrawable(null)
-            thumbnailBitmaps.clear(); (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged(); thumbnailGrid.visibility = View.GONE
+            releaseDisplayedBitmap()
+            clearThumbnailBitmaps(); (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged(); thumbnailGrid.visibility = View.GONE
             status.text = "MAP：${map.name} · ${data.width}×${data.height} · 图块 ${data.width.toLong() * data.height} · 首格引用：地面 ${sample.background} / 中层 ${sample.middle} / 物件 ${sample.objectImage} · ${map.length()} bytes。当前为结构抽检，非地图画面渲染。"
         } catch (e: Exception) {
-            image.setImageDrawable(null); status.text = "MAP 解析失败：${map.name} · ${e.javaClass.simpleName}: ${e.message}"
+            releaseDisplayedBitmap(); status.text = "MAP 解析失败：${map.name} · ${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
