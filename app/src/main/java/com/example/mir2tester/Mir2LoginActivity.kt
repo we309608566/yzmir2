@@ -217,12 +217,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun showSaveLoadOptions() {
-        AlertDialog.Builder(this)
-            .setTitle("游戏存档")
-            .setItems(arrayOf("保存游戏", "读取存档")) { _, which ->
-                statusToast(if (which == 0) "存档数据持久化尚在接入，当前不会覆盖任何文件" else "尚无可读取的本地角色存档")
-            }
-            .setNegativeButton("返回", null)
+        val saved = loadLocalCharacters()
+        val labels = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }
+            .map { it.optString("name") + " · " + arrayOf("战士", "法师", "道士").getOrElse(it.optInt("job")) { "战士" } }
+        AlertDialog.Builder(this).setTitle("本地角色存档")
+            .setMessage(if (labels.isEmpty()) "当前账号没有已保存的角色。" else labels.joinToString("\\n"))
+            .setPositiveButton("返回", null)
             .show()
     }
 
@@ -264,29 +264,110 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         back.setOnClickListener { showLocalLogin() }
     }
 
-    /** Offline single-player must not connect to the loopback multiplayer server. */
+    /** Local character selection/create backed by persistent per-account storage. */
     private fun showLocalCharacterSelection() {
-        base("创建单机角色", "本地角色 · 无需真实服务器")
-        val name = edit("角色名称")
-        root.addView(name, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            leftMargin = dp(110); rightMargin = dp(110); bottomMargin = dp(14)
-        })
-        val job = spinner(listOf("战士", "法师", "道士"))
-        root.addView(job, LinearLayout.LayoutParams(dp(220), dp(48)).apply {
-            bottomMargin = dp(14)
-        })
-        val enter = button("进入比奇城")
-        root.addView(enter, LinearLayout.LayoutParams(dp(220), dp(48)))
-        val back = button("返回主菜单")
-        root.addView(back, LinearLayout.LayoutParams(dp(220), dp(44)).apply {
-            topMargin = dp(8)
-        })
-        status.text = "本地账号：$account · 选择职业并输入角色名称"
+        base("选择角色", "本地单机角色 · 最多创建两个角色")
+        val saved = loadLocalCharacters()
+        if (saved.length() == 0) {
+            root.addView(TextView(this).apply {
+                text = "当前账号尚无角色，请创建角色"
+                textSize = 16f; gravity = Gravity.CENTER; setTextColor(TEXT)
+            }, LinearLayout.LayoutParams(-1, dp(58)))
+        }
+        for (i in 0 until saved.length().coerceAtMost(2)) {
+            val character = saved.optJSONObject(i) ?: continue
+            val name = character.optString("name")
+            val job = character.optInt("job", 0)
+            val label = button((if (selectedName == name) "✓ " else "") +
+                name + " · " + arrayOf("战士", "法师", "道士").getOrElse(job) { "战士" })
+            root.addView(label, row())
+            label.setOnClickListener {
+                selectedName = name
+                showLocalCharacterSelection()
+            }
+        }
+        val enter = button("进入所选角色")
+        root.addView(enter, row())
+        val create = button("创建新角色")
+        root.addView(create, row())
+        val delete = button("删除所选角色")
+        root.addView(delete, row())
+        val back = button("返回选区")
+        root.addView(back, row())
+        status.text = if (selectedName.isBlank()) "请选择已有角色，或创建新角色" else "已选择：$selectedName"
         enter.setOnClickListener {
-            val characterName = name.text.toString().trim().ifBlank { "无名勇士" }
-            playStoneGateAnimation(characterName, job.selectedItemPosition)
+            val selected = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }
+                .firstOrNull { it.optString("name") == selectedName }
+            if (selected == null) status.text = "请先选择角色"
+            else playStoneGateAnimation(selected.optString("name"), selected.optInt("job", 0))
+        }
+        create.setOnClickListener { showCreateLocalCharacterDialog() }
+        delete.setOnClickListener {
+            if (selectedName.isBlank()) {
+                status.text = "请先选择要删除的角色"
+            } else {
+                AlertDialog.Builder(this).setTitle("删除本地角色")
+                    .setMessage("确定删除 $selectedName 吗？")
+                    .setPositiveButton("删除") { _, _ ->
+                        val kept = JSONArray()
+                        for (i in 0 until saved.length()) {
+                            val item = saved.optJSONObject(i) ?: continue
+                            if (item.optString("name") != selectedName) kept.put(item)
+                        }
+                        persistLocalCharacters(kept)
+                        selectedName = ""
+                        showLocalCharacterSelection()
+                    }.setNegativeButton("取消", null).show()
+            }
         }
         back.setOnClickListener { showLocalServerSelection() }
+    }
+
+    private fun showCreateLocalCharacterDialog() {
+        if (loadLocalCharacters().length() >= 2) {
+            status.text = "每个本地账号最多创建两个角色"
+            return
+        }
+        val name = edit("角色名称（最多 14 个字符）")
+        val job = spinner(listOf("战士", "法师", "道士"))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            addView(name); addView(job)
+        }
+        AlertDialog.Builder(this).setTitle("创建本地角色").setView(panel)
+            .setPositiveButton("创建") { _, _ ->
+                val characterName = name.text.toString().trim()
+                val current = loadLocalCharacters()
+                val duplicate = (0 until current.length()).any {
+                    current.optJSONObject(it)?.optString("name") == characterName
+                }
+                if (characterName.isBlank() || characterName.length > 14) {
+                    status.text = "角色名称不能为空且不能超过14个字符"
+                } else if (duplicate) {
+                    status.text = "角色名称已存在"
+                } else if (current.length() >= 2) {
+                    status.text = "每个本地账号最多创建两个角色"
+                } else {
+                    current.put(JSONObject().put("name", characterName)
+                        .put("job", job.selectedItemPosition).put("sex", 0).put("level", 1))
+                    persistLocalCharacters(current)
+                    selectedName = characterName
+                    playStoneGateAnimation(characterName, job.selectedItemPosition)
+                }
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun localCharactersKey() = "single_characters:$account"
+
+    private fun loadLocalCharacters(): JSONArray = try {
+        JSONArray(getSharedPreferences("mir2_single_player", MODE_PRIVATE)
+            .getString(localCharactersKey(), "[]") ?: "[]")
+    } catch (_: Exception) { JSONArray() }
+
+    private fun persistLocalCharacters(characters: JSONArray) {
+        getSharedPreferences("mir2_single_player", MODE_PRIVATE).edit()
+            .putString(localCharactersKey(), characters.toString()).apply()
     }
 
     /** Play the original ten ChrSel gate frames before entering the local map. */
