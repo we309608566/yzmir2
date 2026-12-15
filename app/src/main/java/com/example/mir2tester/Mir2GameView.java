@@ -51,6 +51,13 @@ public final class Mir2GameView extends View {
         loader.start();
     }
 
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        // Configure before the first draw as well: Android may deliver ACTION_DOWN
+        // immediately after layout, before onDraw has initialized the viewport.
+        viewport.configure(width, height, getResources().getDisplayMetrics().density);
+    }
+
     private void loadResources() {
         try {
             List<DocumentFile> files = new ArrayList<>();
@@ -437,7 +444,9 @@ public final class Mir2GameView extends View {
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-        float density=1f;
+        if (viewport.physicalWidth() != getWidth() || viewport.physicalHeight() != getHeight()) {
+            viewport.configure(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
+        }
         float logicalX=viewport.physicalToLogicalX(e.getX());
         float logicalY=viewport.physicalToLogicalY(e.getY());
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
@@ -458,7 +467,13 @@ public final class Mir2GameView extends View {
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
-            joyX=logicalX;joyY=logicalY;
+            // Keep the rendered thumb inside its circular travel area even when the
+            // finger leaves the viewport; movement and visuals use the same clamped vector.
+            float dx=logicalX-joyBaseX, dy=logicalY-joyBaseY;
+            float distance=(float)Math.hypot(dx,dy);
+            float maxRadius=Mir2UiAnchors.JOYSTICK_VISUAL_RADIUS;
+            if(distance>maxRadius && distance>0f) { dx=dx*maxRadius/distance; dy=dy*maxRadius/distance; }
+            joyX=joyBaseX+dx;joyY=joyBaseY+dy;
             updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY);invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
