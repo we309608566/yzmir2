@@ -8,9 +8,9 @@ import java.util.*;
 public final class Mir2MapReader {
     public static final int HEADER_SIZE = 52;
     public static final class Tile {
-        public final int x,y,back,middle,object,doorIndex,doorOffset,animation,animationTick,objectFile,light,backFile,middleFile;
+        public final int x,y,back,middle,object,doorIndex,doorOffset,animation,animationTick,objectFile,area,light,backFile,middleFile;
         public final boolean canStand, highWall, blend;
-        Tile(int x,int y,int back,int middle,int object,int doorIndex,int doorOffset,int animation,int animationTick,int objectFile,int light,int backFile,int middleFile) {
+        Tile(int x,int y,int back,int middle,int object,int doorIndex,int doorOffset,int animation,int animationTick,int objectFile,int area,int light,int backFile,int middleFile) {
             this.x=x; this.y=y; this.back=decodeImage(back); this.middle=decodeImage(middle); this.object=decodeImage(object);
             // Delphi TMap.CanMove checks the back and front (wFrImg) high
             // bits, but deliberately does not use wMidImg as a walk blocker.
@@ -20,7 +20,7 @@ public final class Mir2MapReader {
             this.canStand=!blockedLayer && !closedDoor;
             this.highWall=(object&0x8000)!=0; this.doorIndex=doorIndex; this.doorOffset=doorOffset;
             this.animation=animation&0x7f; this.blend=(animation&0x80)!=0; this.animationTick=animationTick;
-            this.objectFile=objectFile==0?0:objectFile+1; this.light=light;
+            this.objectFile=objectFile==0?0:objectFile+1; this.area=area; this.light=light;
             this.backFile=backFile==0?0:backFile+1; this.middleFile=middleFile==0?0:middleFile+1;
         }
         private static int decodeImage(int value) { int n=value&0x7fff; return n>0?n-1:-1; }
@@ -50,11 +50,25 @@ public final class Mir2MapReader {
             // library indices >= 128 and can address the wrong WIL file.
             int door=b.get(off++)&0xff, doorOffset=b.get(off++)&0xff;
             int anim=b.get(off++)&0xff, tick=b.get(off++)&0xff;
-            int objectFile=b.get(off++)&0xff, light=b.get(off++)&0xff;
+            // The original Delphi TMapInfo is exactly 12 packed bytes:
+            // btArea occupies byte 10 and btLight byte 11. It has no WIL
+            // library selector in this classic layout.
+            int objectFile=0, area=-1, light;
             int backFile=0,middleFile=0;
-            if(stride>=14){backFile=b.get(off++)&0xff;middleFile=b.get(off++)&0xff;off+=stride-14;}
-            else off+=stride-12;
-            tiles[x][y]=new Tile(x,y,back,middle,object,door,doorOffset,anim,tick,objectFile,light,backFile,middleFile);
+            if(stride==12) {
+                area=b.get(off++)&0xff;
+                light=b.get(off++)&0xff;
+            } else {
+                // Preserve the newer 14+ byte extension layout used by the
+                // companion JS reader: object library, light, back library,
+                // and middle library.
+                objectFile=b.get(off++)&0xff;
+                light=b.get(off++)&0xff;
+                backFile=b.get(off++)&0xff;
+                middleFile=b.get(off++)&0xff;
+                off+=stride-14;
+            }
+            tiles[x][y]=new Tile(x,y,back,middle,object,door,doorOffset,anim,tick,objectFile,area,light,backFile,middleFile);
         }
         return new MapData(w,h,stride,tiles);
     }
