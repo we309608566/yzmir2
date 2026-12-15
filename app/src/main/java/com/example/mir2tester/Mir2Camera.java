@@ -3,8 +3,9 @@ package com.example.mir2tester;
 import android.graphics.PointF;
 
 /**
- * Camera transform from isometric map-cell coordinates into 640x480 logical pixels.
- * Camera state is expressed in world-cell coordinates and never affects the UI pass.
+ * Camera transform matching the Delphi client map grid.
+ * Map cells advance by UNITX=48 horizontally and UNITY=32 vertically;
+ * the 48x32 tile bitmap itself carries the isometric artwork.
  */
 public final class Mir2Camera {
     private float worldX;
@@ -30,11 +31,10 @@ public final class Mir2Camera {
         tileHeight = height;
     }
 
+    /** Returns the logical top-left origin of the requested map cell. */
     public float[] worldToLogicalValues(float x, float y) {
-        float dx = x - worldX;
-        float dy = y - worldY;
-        return new float[]{logicalCenterX + (dx - dy) * tileWidth * 0.5f,
-                logicalCenterY + (dx + dy) * tileHeight * 0.5f};
+        return new float[]{logicalCenterX + (x - worldX) * tileWidth,
+                logicalCenterY + (y - worldY) * tileHeight};
     }
 
     public PointF worldToLogical(float x, float y) {
@@ -43,11 +43,8 @@ public final class Mir2Camera {
     }
 
     public float[] logicalToWorldValues(float logicalX, float logicalY) {
-        float sx = (logicalX - logicalCenterX) / (tileWidth * 0.5f);
-        float sy = (logicalY - logicalCenterY) / (tileHeight * 0.5f);
-        float dx = (sx + sy) * 0.5f;
-        float dy = (sy - sx) * 0.5f;
-        return new float[]{worldX + dx, worldY + dy};
+        return new float[]{worldX + (logicalX - logicalCenterX) / tileWidth,
+                worldY + (logicalY - logicalCenterY) / tileHeight};
     }
 
     public PointF logicalToWorld(float logicalX, float logicalY) {
