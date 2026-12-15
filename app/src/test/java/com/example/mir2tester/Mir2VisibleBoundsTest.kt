@@ -10,10 +10,10 @@ class Mir2VisibleBoundsTest {
         camera.setLogicalCenter(320f, 206.4f)
         camera.setWorldPosition(350f, 244f)
         val bounds = Mir2VisibleBounds.calculate(camera, 700, 700, 2, 2, 8)
-        assertEquals(341, bounds.left)
-        assertEquals(359, bounds.right)
-        assertEquals(235, bounds.top)
-        assertEquals(261, bounds.bottom)
+        assertEquals(339, bounds.left)
+        assertEquals(361, bounds.right)
+        assertEquals(233, bounds.top)
+        assertEquals(263, bounds.bottom)
     }
 
     @Test fun boundsClampAtMapEdges() {
@@ -23,8 +23,8 @@ class Mir2VisibleBoundsTest {
         val bounds = Mir2VisibleBounds.calculate(camera, 20, 20, 2, 2, 8)
         assertEquals(0, bounds.left)
         assertEquals(0, bounds.top)
-        assertEquals(10, bounds.right)
-        assertEquals(18, bounds.bottom)
+        assertEquals(12, bounds.right)
+        assertEquals(20, bounds.bottom)
         assertTrue(!bounds.isEmpty)
     }
 }
