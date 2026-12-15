@@ -1,6 +1,6 @@
 package com.example.mir2tester;
 
-/** Touch-independent 8-way movement controller; coordinates follow classic 48x32 isometric tiles. */
+/** Touch-independent 8-way movement controller; axes follow Delphi map-cell coordinates. */
 public final class Mir2Movement {
     public static final int NONE=-1;
     private float axisX,axisY;
@@ -12,16 +12,18 @@ public final class Mir2Movement {
     public void release(){axisX=axisY=0;active=false;}
     public boolean isActive(){return active;}
     public float getMagnitude(){return (float)Math.hypot(axisX,axisY);}
-    /** Convert screen-space input through the 48x32 isometric projection. */
+    /** Delphi directions: 0=up, 1=up-right, ... 7=up-left in map-cell space. */
     public int direction(){
         if(!active)return NONE;
-        float mapX=(axisX/24f+axisY/16f)*0.5f;
-        float mapY=(axisY/16f-axisX/24f)*0.5f;
-        int octant=(int)Math.round(Math.atan2(mapY,mapX)/(Math.PI/4));
+        int octant=(int)Math.round(Math.atan2(axisY,axisX)/(Math.PI/4));
         return (octant+2+8)%8;
     }
-    public float getScreenVelocityX(float speed){return axisX*speed;}
-    public float getScreenVelocityY(float speed){return axisY*speed;}
+    /** Speed is expressed in map cells per second, not logical screen pixels. */
+    public float getMapVelocityX(float cellsPerSecond){return axisX*cellsPerSecond;}
+    public float getMapVelocityY(float cellsPerSecond){return axisY*cellsPerSecond;}
+    /** Retained for callers that explicitly need logical-pixel velocity. */
+    public float getScreenVelocityX(float pixelsPerSecond){return axisX*pixelsPerSecond;}
+    public float getScreenVelocityY(float pixelsPerSecond){return axisY*pixelsPerSecond;}
     public int tileDeltaX(){if(!active)return 0;return axisX>0.25f?1:axisX< -0.25f?-1:0;}
     public int tileDeltaY(){if(!active)return 0;return axisY>0.25f?1:axisY< -0.25f?-1:0;}
 }
