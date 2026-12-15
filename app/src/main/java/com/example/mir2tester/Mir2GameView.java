@@ -401,9 +401,9 @@ public final class Mir2GameView extends View {
         paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
     }
     private void drawJoystick(Canvas c) {
-        float bx=joyBaseX>0?joyBaseX:92f;
-        float by=joyBaseY>0?joyBaseY:390f;
-        float radius=58f;
+        float bx=joyBaseX>0?joyBaseX:Mir2UiAnchors.JOYSTICK_CENTER_X;
+        float by=joyBaseY>0?joyBaseY:Mir2UiAnchors.JOYSTICK_CENTER_Y;
+        float radius=Mir2UiAnchors.JOYSTICK_VISUAL_RADIUS;
         paint.setStyle(Paint.Style.FILL);paint.setColor(0x55333333);c.drawCircle(bx,by,radius,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xAAE8D2A0);c.drawCircle(bx,by,radius,paint);
         float kx=joystickHeld?joyX:bx, ky=joystickHeld?joyY:by;
@@ -413,8 +413,9 @@ public final class Mir2GameView extends View {
     /** Explicit walk/run mode control; joystick magnitude changes direction only. */
     private void drawRunToggle(Canvas c) {
         float density=1f;
-        float w=116f, h=54f;
-        float left=Mir2Viewport.LOGICAL_WIDTH-w-20f, top=Mir2Viewport.LOGICAL_HEIGHT-h-92f;
+        RectF bounds=Mir2UiAnchors.runToggleBounds();
+        float left=bounds.left, top=bounds.top, w=bounds.width(), h=bounds.height();
+        float density=1f;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(runMode?0xCC6B4525:0xCC343A31);
         c.drawRoundRect(left,top,left+w,top+h,10*density,10*density,paint);
@@ -442,17 +443,16 @@ public final class Mir2GameView extends View {
         float logicalY=viewport.physicalToLogicalY(e.getY());
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
             if(!viewport.containsPhysical(e.getX(),e.getY())) return true;
-            if(logicalX>540f && logicalY<55f){if(onExit!=null)onExit.run();return true;}
-            float modeLeft=490f, modeTop=330f;
-            if(logicalX>=modeLeft && logicalX<=620f && logicalY>=modeTop && logicalY<=410f) {
+            if(Mir2UiAnchors.backHitBounds().contains(logicalX,logicalY)){if(onExit!=null)onExit.run();return true;}
+            if(Mir2UiAnchors.runToggleHitBounds().contains(logicalX,logicalY)) {
                 runMode=!runMode;
                 invalidate();
                 return true;
             }
-            // Hit-test the same 640x480 logical space used to draw the joystick.
-            float baseX=92f, baseY=390f;
+            // Hit-test uses the same logical joystick anchor as rendering.
+            float baseX=Mir2UiAnchors.JOYSTICK_CENTER_X, baseY=Mir2UiAnchors.JOYSTICK_CENTER_Y;
             float dx=logicalX-baseX, dy=logicalY-baseY;
-            float hitRadius=92f;
+            float hitRadius=Mir2UiAnchors.JOYSTICK_HIT_RADIUS;
             if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
             joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=logicalX;joyY=logicalY;
             updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY);
