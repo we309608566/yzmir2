@@ -311,43 +311,15 @@ public final class Mir2GameView extends View {
         camera.setLogicalCenter(cx, cy);
         camera.setWorldPosition(playerX, playerY);
         if(map!=null) {
-            // A 48x32 tile is a diamond: project map coordinates onto the
-            // classic isometric screen plane instead of drawing a rectangular grid.
+            // Four explicit scene passes: Ground -> Decor -> Object/Actor -> UI.
+            // The camera is applied only to map-space passes; overlay controls below
+            // remain in the fixed 640x480 logical canvas.
             int radius=(int)((Mir2Viewport.LOGICAL_WIDTH/24f+Mir2Viewport.LOGICAL_HEIGHT/16f)*0.55f)+3;
             int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
             int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
-            // Ground and middle layers are separate passes, as in MapActor.mjs.
-            for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
-                Mir2MapReader.Tile t=map.at(x,y);
-                android.graphics.PointF logical = camera.worldToLogical(x, y);
-                float sx=logical.x;
-                float sy=logical.y;
-                drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
-            }
-            // Middle/wall/decor tiles must not be painted as one global pass:
-            // they participate in the same x+y depth ordering as objects and actors.
-            // Otherwise every wall is forced behind the player and foreground
-            // buildings can never occlude the character correctly.
-            // Isometric depth is x+y. Interleave middle tiles, object tiles and
-            // the player at its own depth so nearer scenery can cover the actor.
-            int playerDepth=Math.round(playerX)+Math.round(playerY);
-            boolean playerDrawn=false;
-            for(int depth=left+top;depth<=right+bottom;depth++) {
-                for(int x=Math.max(left,depth-bottom);x<=Math.min(right,depth-top);x++) {
-                    int y=depth-x;
-                    Mir2MapReader.Tile t=map.at(x,y);
-                    android.graphics.PointF logical = camera.worldToLogical(x, y);
-                    float sx=logical.x;
-                    float sy=logical.y;
-                    drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
-                    drawObjectLayer(canvas,t,x,y,sx,sy,now);
-                }
-                if(!playerDrawn && depth==playerDepth) {
-                    drawPlayer(canvas,cx,cy,tw,th,now);
-                    playerDrawn=true;
-                }
-            }
-            if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
+            drawGroundPass(canvas,left,right,top,bottom);
+            drawDecorPass(canvas,left,right,top,bottom);
+            drawObjectActorPass(canvas,left,right,top,bottom,cx,cy,tw,th,now);
         }
         drawJoystick(canvas);
         drawRunToggle(canvas);
@@ -362,6 +334,45 @@ public final class Mir2GameView extends View {
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16f);
         canvas.drawText("返回",Mir2Viewport.LOGICAL_WIDTH-72f,42f,paint);
         viewport.end(canvas);
+    }
+
+
+    private void drawGroundPass(Canvas canvas,int left,int right,int top,int bottom) {
+        for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+            Mir2MapReader.Tile tile=map.at(x,y);
+            PointF p=camera.worldToLogical(x,y);
+            drawLayer(canvas,tiles,"tiles",x,y,tile.back,tile.backFile,p.x,p.y,false);
+        }
+    }
+
+    private void drawDecorPass(Canvas canvas,int left,int right,int top,int bottom) {
+        for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+            Mir2MapReader.Tile tile=map.at(x,y);
+            PointF p=camera.worldToLogical(x,y);
+            drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,false);
+        }
+    }
+
+    /** Object sprites and the player share one stable Y-ascending painter pass. */
+    private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,
+                                     float cx,float cy,float tw,float th,long now) {
+        boolean playerDrawn=false;
+        for(int y=top;y<=bottom;y++) {
+            if(!playerDrawn && playerY<y) {
+                drawPlayer(canvas,cx,cy,tw,th,now);
+                playerDrawn=true;
+            }
+            for(int x=left;x<=right;x++) {
+                Mir2MapReader.Tile tile=map.at(x,y);
+                PointF p=camera.worldToLogical(x,y);
+                drawObjectLayer(canvas,tile,x,y,p.x,p.y,now);
+            }
+            if(!playerDrawn && playerY<=y+1f) {
+                drawPlayer(canvas,cx,cy,tw,th,now);
+                playerDrawn=true;
+            }
+        }
+        if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
     }
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
