@@ -412,7 +412,6 @@ public final class Mir2GameView extends View {
     }
     /** Explicit walk/run mode control; joystick magnitude changes direction only. */
     private void drawRunToggle(Canvas c) {
-        float density=1f;
         RectF bounds=Mir2UiAnchors.runToggleBounds();
         float left=bounds.left, top=bounds.top, w=bounds.width(), h=bounds.height();
         float density=1f;
