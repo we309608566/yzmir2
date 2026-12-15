@@ -91,8 +91,9 @@ class WilDecoder(
     }
 
     private fun resolverCacheDir(): File {
-        // ContentResolver has no cache directory; use the app's private cache through
-        // the DocumentFile URI owner context supplied by the activity's cache provider.
+        if (!cacheDirectory.isDirectory && !cacheDirectory.mkdirs()) {
+            throw IllegalStateException("无法创建 WIL 缓存目录：$cacheDirectory")
+        }
         return cacheDirectory
     }
 
