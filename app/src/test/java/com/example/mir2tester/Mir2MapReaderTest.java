@@ -22,6 +22,14 @@ public class Mir2MapReaderTest {
         assertEquals(0,t.back); assertEquals(1,t.middle); assertEquals(2,t.object);
         assertEquals(3,t.animation); assertTrue(t.blend); assertFalse(t.canStand); assertTrue(t.highWall);
     }
+
+    @Test public void classicDelphiAreaByteIsNotAnObjectLibraryIndex() throws Exception {
+        Mir2MapReader.Tile t=Mir2MapReader.decode(fixture(12)).at(0,0);
+        assertEquals(5,t.area);
+        assertEquals(6,t.light);
+        assertEquals(0,t.objectFile);
+    }
+
     @Test public void decodesFourteenByteVariantFileIndices() throws Exception {
         Mir2MapReader.Tile t=Mir2MapReader.decode(fixture(14)).at(0,0);
         assertEquals(2,t.backFile); assertEquals(3,t.middleFile);
