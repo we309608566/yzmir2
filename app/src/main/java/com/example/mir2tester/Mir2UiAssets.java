@@ -14,11 +14,16 @@ import java.util.Locale;
 public final class Mir2UiAssets {
     private final Mir2WixWilReader chrSel;
     private final Mir2WixWilReader prgUse;
+    private final Mir2WixWilReader prgUse2;
+    private final Mir2WixWilReader ui3;
     private final String sourceSummary;
 
-    private Mir2UiAssets(Mir2WixWilReader chrSel, Mir2WixWilReader prgUse, String summary) {
+    private Mir2UiAssets(Mir2WixWilReader chrSel, Mir2WixWilReader prgUse,
+                         Mir2WixWilReader prgUse2, Mir2WixWilReader ui3, String summary) {
         this.chrSel = chrSel;
         this.prgUse = prgUse;
+        this.prgUse2 = prgUse2;
+        this.ui3 = ui3;
         this.sourceSummary = summary;
     }
 
@@ -26,10 +31,22 @@ public final class Mir2UiAssets {
         File root = new File("/storage/emulated/0/mir2");
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
         Loaded chr = loadLibrary(root, "chrsel", 32);
-        Loaded prg = loadLibrary(root, "prguse", 65);
+        Loaded prg = loadLibrary(root, "prguse", 164);
+        // Selection resources are independent of the login UI library. Keep them
+        // optional so a missing Prguse2/ui3 never disables the working login screen.
+        Loaded prg2 = loadOptionalLibrary(root, "prguse2", 287);
+        Loaded ui = loadOptionalLibrary(root, "ui3", 0);
+        String summary = "ChrSel " + chr.reader.imageCount() + " 张 / Prguse " + prg.reader.imageCount()
+                + " 张 / Prguse2 " + (prg2 == null ? "未找到" : prg2.reader.imageCount() + " 张")
+                + " / ui3 " + (ui == null ? "未找到" : ui.reader.imageCount() + " 张")
+                + "；来源 " + chr.directory + "、" + prg.directory;
         return new Mir2UiAssets(chr.reader, prg.reader,
-                "ChrSel " + chr.reader.imageCount() + " 张 / Prguse " + prg.reader.imageCount()
-                        + " 张；来源 " + chr.directory + "、" + prg.directory);
+                prg2 == null ? null : prg2.reader, ui == null ? null : ui.reader, summary);
+    }
+
+    private static Loaded loadOptionalLibrary(File root, String base, int requiredIndex) {
+        try { return loadLibrary(root, base, requiredIndex); }
+        catch (IOException ignored) { return null; }
     }
 
     private static final class Loaded {
@@ -107,6 +124,16 @@ public final class Mir2UiAssets {
 
     public Bitmap chrSel(int index) throws IOException { return chrSel.decode(index); }
     public Bitmap prgUse(int index) throws IOException { return prgUse.decode(index); }
+    public Bitmap prgUse2(int index) throws IOException {
+        if (prgUse2 == null) throw new IOException("Prguse2.wil/.wix 未加载");
+        return prgUse2.decode(index);
+    }
+    public Bitmap ui3(int index) throws IOException {
+        if (ui3 == null) throw new IOException("ui3.wil/.wix 未加载");
+        return ui3.decode(index);
+    }
+    public boolean hasPrgUse2() { return prgUse2 != null; }
+    public boolean hasUi3() { return ui3 != null; }
     public int chrSelCount() { return chrSel.imageCount(); }
     public int prgUseCount() { return prgUse.imageCount(); }
     public String sourceSummary() { return sourceSummary; }
