@@ -251,7 +251,7 @@ public final class Mir2GameView extends View {
         Mir2WixWilReader target=library(lib,key,fileIndex);
         Bitmap b=texture(target,key+suffix,index);
         if(b==null)return;
-        float y=bottomAlign?top+32*scale-b.getHeight()*scale:top;
+        float y=bottomAlign?Mir2FramePlacement.bottomAlignedTileY(top,32f,b.getHeight(),scale):top;
         c.drawBitmap(b,null,new RectF(left,y,left+b.getWidth()*scale,y+b.getHeight()*scale),paint);
     }
 
@@ -264,11 +264,14 @@ public final class Mir2GameView extends View {
         if(tile.animation>0) image+=(int)((now/200L)%tile.animation);
         Bitmap bitmap=texture(target,"objects"+suffix,image);
         if(bitmap==null)return;
-        float x=left, y=top+32*scale-bitmap.getHeight()*scale;
+        float x=left, y=Mir2FramePlacement.bottomAlignedTileY(top,32f,bitmap.getHeight(),scale);
         if(tile.animation>0 && tile.blend) {
             try {
                 Mir2WixWilReader.Image info=target.imageInfo(image);
-                if(info!=null){x=left+(info.px-2)*scale;y=top+(info.py-68)*scale;}
+                if(info!=null){
+                    x=Mir2FramePlacement.blendTileX(left,info.px,scale);
+                    y=Mir2FramePlacement.blendTileY(top,info.py,scale);
+                }
             } catch(Exception ignored) {}
             paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
             c.drawBitmap(bitmap,null,new RectF(x,y,x+bitmap.getWidth()*scale,y+bitmap.getHeight()*scale),paint);
@@ -295,12 +298,13 @@ public final class Mir2GameView extends View {
             // The virtual stick controls map-space continuously. Resolve axes separately so
             // a blocked diagonal does not freeze the free axis at a wall corner.
             float speed = running ? 4.4f : 2.8f;
-            // Convert screen-space joystick input to the 48x32 isometric map axes.
-            // screenX=(mapX-mapY)*24, screenY=(mapX+mapY)*16.
+            // Delphi map coordinates advance directly by UNITX=48 and UNITY=32.
+            // The isometric appearance is inside each 48x32 tile image, not a
+            // second diamond transform of the map-cell coordinates.
             float sx=movement.getScreenVelocityX(speed);
             float sy=movement.getScreenVelocityY(speed);
-            float mapVX=(sx/24f+sy/16f)*0.5f;
-            float mapVY=(sy/16f-sx/24f)*0.5f;
+            float mapVX=sx/48f;
+            float mapVY=sy/32f;
             float nx=playerX+mapVX*dt;
             float ny=playerY+mapVY*dt;
             Mir2MapReader.Tile xTarget=map.at(Math.round(nx),Math.round(playerY));
@@ -316,19 +320,19 @@ public final class Mir2GameView extends View {
         float tw=48f, th=32f;
         float cx=Mir2Viewport.LOGICAL_WIDTH/2f, cy=Mir2Viewport.LOGICAL_HEIGHT*0.43f;
         camera.setLogicalCenter(cx, cy);
-        camera.setWorldPosition(playerX, playerY);
+        // Actor DrawChr is anchored one map row above its logical standing tile.
+        camera.setWorldPosition(playerX, playerY - 1f);
         if(map!=null) {
             // Four explicit scene passes: Ground -> Decor -> Object/Actor -> UI.
             // The camera is applied only to map-space passes; overlay controls below
             // remain in the fixed 640x480 logical canvas.
             int radius=(int)((Mir2Viewport.LOGICAL_WIDTH/24f+Mir2Viewport.LOGICAL_HEIGHT/16f)*0.55f)+3;
-            int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
-            int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
+            int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
+            int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
             drawGroundPass(canvas,left,right,top,bottom);
-            // Middle-layer walls/decor and object sprites share one depth queue.
-            // Drawing the entire middle layer before actors would prevent walls
-            // from correctly covering a player who is behind them.
-            drawObjectActorPass(canvas,left,right,top,bottom,cx,cy,tw,th,now);
+            // Middle-layer walls/decor and objects are interleaved with the actor
+            // by the original Delphi map-Y row painter.
+            drawObjectActorPass(canvas,left,right,top,bottom,now);
         }
         drawUiOverlay(canvas);
         viewport.end(canvas);
@@ -359,35 +363,32 @@ public final class Mir2GameView extends View {
         }
     }
 
-    /** Isometric Y depth is x+y; paint middle walls, objects and actor in one sorted pass. */
-    private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,
-                                     float cx,float cy,float tw,float th,long now) {
-        // Keep fractional actor position in the depth comparison. Flooring here
-        // paints the actor in front of every tile on its current integer diagonal,
-        // even when the actor is already behind that tile within the diagonal.
+    /** Paint rows in original Delphi map-Y order, interleaving the player with tall walls. */
+    private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,long now) {
         boolean playerDrawn=false;
-        for(int depth=left+top;depth<=right+bottom;depth++) {
-            if(!playerDrawn && Mir2SceneDepth.actorBeforeObject(playerX,playerY,depth,0)) {
-                drawPlayer(canvas,cx,cy,tw,th,now);
+        for(int y=top;y<=bottom;y++) {
+            // The Delphi painter draws objects for row j, then actors whose
+            // m_nRy matches that row. Therefore a same-row object precedes actor.
+            if(!playerDrawn && Mir2SceneDepth.actorBeforeObject(playerY,y)) {
+                drawPlayer(canvas,now);
                 playerDrawn=true;
             }
-            int minX=Math.max(left,depth-bottom);
-            int maxX=Math.min(right,depth-top);
-            for(int x=minX;x<=maxX;x++) {
-                int y=depth-x;
+            for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile tile=map.at(x,y);
                 PointF p=camera.worldToLogical(x,y);
-                // The middle layer contains walls/tall decor and must be interleaved
-                // with the actor by depth instead of being painted as a flat pass.
-                drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,false);
+                // Normal middle-layer sprites are bottom-aligned to the 48x32 cell.
+                drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,true);
                 drawObjectLayer(canvas,tile,x,y,p.x,p.y,now);
             }
         }
-        if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
+        if(!playerDrawn) drawPlayer(canvas,now);
     }
 
-    private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
-        float x=cx-24*scale,y=cy-12*scale;
+    private void drawPlayer(Canvas c,long now) {
+        // Delphi TActor.DrawChr places the body at dx+m_nPx, dy+m_nPy;
+        // dx/dy are the map cell origin one row above the standing tile.
+        PointF base=camera.worldToLogical(playerX,playerY-1f);
+        float x=base.x,y=base.y;
         if(hum!=null) {
             Mir2ActorAnimation.Action action = !movement.isActive()
                     ? Mir2ActorAnimation.Action.STAND
@@ -399,12 +400,14 @@ public final class Mir2GameView extends View {
             int index = 600 * 0 + frame;
             Bitmap b=texture(hum,"hum",index);
             if(b!=null){Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(index);}catch(Exception ignored){}
-                float px=info==null?0:info.px*scale, py=info==null?0:info.py*scale;
+                float px=info==null?0:Mir2FramePlacement.actorOffsetX(info.px,scale);
+                float py=info==null?0:Mir2FramePlacement.actorOffsetY(info.py,scale);
                 c.drawBitmap(b,x+px,y+py,null);return;}
         }
         paint.setColor(Color.rgb(244,205,120));paint.setStyle(Paint.Style.FILL);
-        c.drawCircle(cx,cy,9*scale,paint);
-        paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
+        float footX=x+24f*scale, footY=y+32f*scale;
+        c.drawCircle(footX,footY-8f*scale,9*scale,paint);
+        paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",footX-5*scale,footY-4*scale,paint);
     }
     private void drawJoystick(Canvas c) {
         float bx=joyBaseX>0?joyBaseX:Mir2UiAnchors.JOYSTICK_CENTER_X;
