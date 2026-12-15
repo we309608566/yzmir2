@@ -374,7 +374,7 @@ public final class Mir2GameView extends View {
         float playerDepth=playerX+playerY;
         boolean playerDrawn=false;
         for(int depth=left+top;depth<=right+bottom;depth++) {
-            if(!playerDrawn && playerDepth<=depth) {
+            if(!playerDrawn && Mir2SceneDepth.actorBeforeObject(playerX,playerY,depth,0)) {
                 drawPlayer(canvas,cx,cy,tw,th,now);
                 playerDrawn=true;
             }
