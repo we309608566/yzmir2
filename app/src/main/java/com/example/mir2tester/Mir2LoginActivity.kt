@@ -201,7 +201,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             button.setOnTouchListener { v, e ->
                 when (e.action) {
                     android.view.MotionEvent.ACTION_DOWN -> { v.alpha = 0.72f; v.scaleX = 0.97f; v.scaleY = 0.97f }
-                    android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; actions[i](); return@setOnTouchListener true }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f
+                        val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
+                        if (inside) actions[i]()
+                        return@setOnTouchListener true
+                    }
                     android.view.MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }
                 }
                 true
@@ -642,7 +647,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setOnTouchListener { view, event ->
                 when (event.action) {
                     android.view.MotionEvent.ACTION_DOWN -> view.alpha = 0.72f
-                    android.view.MotionEvent.ACTION_UP -> { view.alpha = 1f; action(); return@setOnTouchListener true }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        view.alpha = 1f
+                        // Ignore releases outside the visible button bounds.
+                        val inside = event.x >= 0f && event.y >= 0f &&
+                            event.x < view.width && event.y < view.height
+                        if (inside) action()
+                        return@setOnTouchListener true
+                    }
                     android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 1f
                 }
                 true
