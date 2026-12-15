@@ -155,10 +155,12 @@ public class Mir2WixWilReaderTest {
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),temp,palette(false));
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(4,pixels.length);
-        Assert.assertEquals(1,(pixels[0]>>>16)&255);
-        Assert.assertEquals(2,(pixels[1]>>>16)&255);
-        Assert.assertEquals(3,(pixels[2]>>>16)&255);
-        Assert.assertEquals(4,(pixels[3]>>>16)&255);
+        // The file-backed reader must preserve the same bottom-up row convention
+        // as the in-memory decoder: the second stored row is displayed first.
+        Assert.assertEquals(3,(pixels[0]>>>16)&255);
+        Assert.assertEquals(4,(pixels[1]>>>16)&255);
+        Assert.assertEquals(1,(pixels[2]>>>16)&255);
+        Assert.assertEquals(2,(pixels[3]>>>16)&255);
     }
 
     @Test(expected=java.io.IOException.class)
