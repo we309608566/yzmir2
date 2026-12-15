@@ -321,6 +321,13 @@ public final class Mir2GameView extends View {
             drawDecorPass(canvas,left,right,top,bottom);
             drawObjectActorPass(canvas,left,right,top,bottom,cx,cy,tw,th,now);
         }
+        drawUiOverlay(canvas);
+        viewport.end(canvas);
+    }
+
+
+    /** Screen-space UI overlay. It is intentionally outside Camera transforms. */
+    private void drawUiOverlay(Canvas canvas) {
         drawJoystick(canvas);
         drawRunToggle(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14f);paint.setStyle(Paint.Style.FILL);
@@ -333,9 +340,7 @@ public final class Mir2GameView extends View {
         }
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16f);
         canvas.drawText("返回",Mir2Viewport.LOGICAL_WIDTH-72f,42f,paint);
-        viewport.end(canvas);
     }
-
 
     private void drawGroundPass(Canvas canvas,int left,int right,int top,int bottom) {
         for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
