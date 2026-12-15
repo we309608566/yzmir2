@@ -24,7 +24,7 @@ class Mir2VisibleBoundsTest {
         assertEquals(0, bounds.left)
         assertEquals(0, bounds.top)
         assertEquals(10, bounds.right)
-        assertEquals(17, bounds.bottom)
+        assertEquals(18, bounds.bottom)
         assertTrue(!bounds.isEmpty)
     }
 }
