@@ -31,9 +31,9 @@ public class Mir2WixWilReaderTest {
     private static byte[] palette(boolean green) {
         byte[] p=new byte[1024];
         for(int i=0;i<256;i++) {
-            p[i*4]=0; // B
+            p[i*4]=(byte)(green?0:i); // R
             p[i*4+1]=(byte)(green?i:0); // G
-            p[i*4+2]=(byte)(green?0:i); // R
+            p[i*4+2]=0; // B
             p[i*4+3]=(byte)(i==0?0:255); // RGBA fallback; index zero transparent.
         }
         return p;
