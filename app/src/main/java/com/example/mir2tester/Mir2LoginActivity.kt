@@ -478,13 +478,23 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
             val activeServerCount = 1 // 当前本地/测试服务端只配置一个游戏区
             for (i in 0 until activeServerCount) {
-                val bmp = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null } ?: continue
+                val bmp = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null }
                 val pressedBmp = try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
                 val (x, y) = positions[i]
                 val button = FrameLayout(this)
-                button.addView(ImageView(this).apply {
-                    setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(-1, -1))
+                if (bmp != null) {
+                    button.addView(ImageView(this).apply {
+                        setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
+                    }, FrameLayout.LayoutParams(-1, -1))
+                } else {
+                    // Keep the local server selectable when optional original button
+                    // frames are absent; never leave the selection screen dead-ended.
+                    button.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.rgb(66, 48, 30))
+                        setStroke(dp(2), GOLD)
+                        cornerRadius = dp(5).toFloat()
+                    }
+                }
                 button.addView(TextView(this).apply {
                     text = "东夷蛮荒一区"; gravity = Gravity.CENTER
                     textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
@@ -516,7 +526,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     }
                     true
                 }
-                canvas.addView(button, FrameLayout.LayoutParams(px(bmp.width), px(bmp.height), Gravity.TOP or Gravity.LEFT).apply {
+                val buttonWidth = bmp?.width ?: 260
+                val buttonHeight = bmp?.height ?: 56
+                canvas.addView(button, FrameLayout.LayoutParams(px(buttonWidth), px(buttonHeight), Gravity.TOP or Gravity.LEFT).apply {
                     leftMargin = px(x); topMargin = px(y)
                 })
             }
