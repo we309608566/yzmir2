@@ -4,12 +4,12 @@ import android.graphics.Canvas;
 import android.graphics.RectF;
 
 /**
- * Authoritative 640x480 logical canvas.
+ * Authoritative 800x600 logical canvas.
  * Physical pixels are used only at the viewport boundary and for input inversion.
  */
 public final class Mir2Viewport {
-    public static final float LOGICAL_WIDTH = 640f;
-    public static final float LOGICAL_HEIGHT = 480f;
+    public static final float LOGICAL_WIDTH = 800f;
+    public static final float LOGICAL_HEIGHT = 600f;
 
     private float scale = 1f;
     private float offsetX;
