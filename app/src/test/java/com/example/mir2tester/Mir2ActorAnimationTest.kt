@@ -23,3 +23,28 @@ class Mir2ActorAnimationTest {
         assertEquals(392, Mir2ActorAnimation.frameIndex(0, Mir2ActorAnimation.Action.SPELL, 0, 0))
     }
 }
+
+    @Test fun directionWrapsAndNegativeElapsedTimeNeverMovesBeforeActionStart() {
+        val walk = Mir2ActorAnimation.Action.WALK
+        assertEquals(64, Mir2ActorAnimation.frameIndex(-500, walk, 0, 0))
+        assertEquals(64, Mir2ActorAnimation.frameIndex(0, walk, 8, 0))
+        assertEquals(120, Mir2ActorAnimation.frameIndex(0, walk, -1, 0))
+    }
+
+    @Test fun deathAnimationStopsOnItsLastFrame() {
+        val die = Mir2ActorAnimation.Action.DIE
+        assertEquals(536, Mir2ActorAnimation.frameIndex(0, die, 0, 0))
+        assertEquals(539, Mir2ActorAnimation.frameIndex(10_000, die, 0, 0))
+    }
+
+    @Test fun everyActionDirectionBlockStaysInsideHumanAppearance() {
+        for (action in Mir2ActorAnimation.Action.values()) {
+            for (direction in -8..15) {
+                val first = Mir2ActorAnimation.frameIndex(0, action, direction, 0)
+                val last = Mir2ActorAnimation.frameIndex(1_000_000, action, direction, 0)
+                assertTrue("$action direction=$direction first=$first", first in 0..599)
+                assertTrue("$action direction=$direction last=$last", last in 0..599)
+            }
+        }
+    }
+}
