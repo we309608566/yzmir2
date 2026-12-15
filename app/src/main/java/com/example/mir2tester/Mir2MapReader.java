@@ -40,7 +40,7 @@ public final class Mir2MapReader {
         long cells=(long)w*h, payload=bytes.length-HEADER_SIZE;
         if(payload%cells!=0) throw new IOException("MAP payload is not evenly divisible by tile count");
         int stride=(int)(payload/cells);
-        if(stride<12) throw new IOException("Unsupported MAP tile stride "+stride);
+        if(stride<12 || stride==13) throw new IOException("Unsupported MAP tile stride "+stride);
         Tile[][] tiles=new Tile[w][h]; int off=HEADER_SIZE;
         for(int x=0;x<w;x++) for(int y=0;y<h;y++) {
             int back=b.getShort(off)&0xffff; off+=2;
@@ -58,7 +58,7 @@ public final class Mir2MapReader {
             if(stride==12) {
                 area=b.get(off++)&0xff;
                 light=b.get(off++)&0xff;
-            } else {
+            } else if(stride>=14) {
                 // Preserve the newer 14+ byte extension layout used by the
                 // companion JS reader: object library, light, back library,
                 // and middle library.
@@ -67,6 +67,8 @@ public final class Mir2MapReader {
                 backFile=b.get(off++)&0xff;
                 middleFile=b.get(off++)&0xff;
                 off+=stride-14;
+            } else {
+                throw new IOException("Unsupported MAP tile stride "+stride);
             }
             tiles[x][y]=new Tile(x,y,back,middle,object,door,doorOffset,anim,tick,objectFile,area,light,backFile,middleFile);
         }
