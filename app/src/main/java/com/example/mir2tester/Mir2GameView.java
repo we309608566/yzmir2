@@ -288,7 +288,7 @@ public final class Mir2GameView extends View {
         if(!cellTilePass && !tile.blend && cellSized)return;
 
         float x=left, y=Mir2FramePlacement.bottomAlignedTileY(top,32f,bitmap.getHeight(),scale);
-        if(tile.blend) {
+        if(tile.blend && !cellTilePass) {
             try {
                 Mir2WixWilReader.Image info=target.imageInfo(image);
                 if(info!=null){
