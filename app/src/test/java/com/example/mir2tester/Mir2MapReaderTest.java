@@ -74,6 +74,12 @@ public class Mir2MapReaderTest {
         assertFalse(Mir2MapReader.decode(data).at(0,0).canStand);
     }
 
+
+    @Test public void rejectsThirteenByteTileRecords() {
+        try { Mir2MapReader.decode(fixture(13)); fail("expected IOException"); }
+        catch(java.io.IOException expected) { assertTrue(expected.getMessage().contains("13")); }
+    }
+
     @Test public void rejectsTruncatedMap() {
         try { Mir2MapReader.decode(new byte[51]); fail("expected IOException"); }
         catch(java.io.IOException expected) { assertTrue(expected.getMessage().contains("52")); }
