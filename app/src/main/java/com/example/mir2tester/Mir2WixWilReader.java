@@ -156,9 +156,9 @@ public final class Mir2WixWilReader {
         if(im.bits==8 && !padded8 && dataLength < (long)im.width*im.height)
             throw new IOException("8-bit pixels exceed WIL record at index "+index);
 
-        // Original JS skips 8-bit row padding at the START of each bottom-up row.
+        // Delphi WidthBytes stores padding at the END of each bottom-up row.
+        // Copy only visible pixels into Android's tightly packed ARGB array.
         for(int y=im.height-1;y>=0;y--) {
-            if(padded8) p+=rowPadding;
             for(int x=0;x<im.width;x++) {
                 int argb;
                 if(im.bits==8) {
@@ -172,6 +172,7 @@ public final class Mir2WixWilReader {
                 }
                 pixels[y*im.width+x]=argb;
             }
+            if(padded8) p+=rowPadding;
         }
         return pixels;
     }
