@@ -25,6 +25,7 @@ public final class Mir2GameView extends View {
     private String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
     private boolean joystickHeld;
+    private boolean runMode = true;
     private long lastFrame;
     private int facing = 4;
     private long movementActionStartedAt;
@@ -275,7 +276,7 @@ public final class Mir2GameView extends View {
         long now=SystemClock.uptimeMillis();
         if(lastFrame==0)lastFrame=now;
         float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
-        boolean running = movement.isActive() && movement.getMagnitude() >= 0.82f;
+        boolean running = movement.isActive() && runMode;
         int movementAction = !movement.isActive() ? 0 : (running ? 2 : 1);
         if (movementAction != lastMovementAction) {
             lastMovementAction = movementAction;
@@ -342,6 +343,7 @@ public final class Mir2GameView extends View {
             if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
         }
         drawJoystick(canvas);
+        drawRunToggle(canvas);
         paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
         canvas.drawText(status,16,getHeight()-16,paint);
         if(!characterName.isEmpty()) {
@@ -359,8 +361,7 @@ public final class Mir2GameView extends View {
         if(hum!=null) {
             Mir2ActorAnimation.Action action = !movement.isActive()
                     ? Mir2ActorAnimation.Action.STAND
-                    : (movement.getMagnitude() >= 0.82f
-                        ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
+                    : (runMode ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
             int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
                     movement.isActive() ? movementActionStartedAt : 0L, 0L);
             // The HTML5 ActorSprite uses 600 frames per human appearance.
@@ -385,6 +386,26 @@ public final class Mir2GameView extends View {
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22*getResources().getDisplayMetrics().density,paint);
         paint.setStyle(Paint.Style.FILL);
     }
+    /** Explicit walk/run mode control; joystick magnitude changes direction only. */
+    private void drawRunToggle(Canvas c) {
+        float density=getResources().getDisplayMetrics().density;
+        float w=116*density, h=54*density;
+        float left=getWidth()-w-20*density, top=getHeight()-h-92*density;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(runMode?0xCC6B4525:0xCC343A31);
+        c.drawRoundRect(left,top,left+w,top+h,10*density,10*density,paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2*density);
+        paint.setColor(0xFFE8D2A0);
+        c.drawRoundRect(left,top,left+w,top+h,10*density,10*density,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.WHITE);
+        paint.setTextSize(15*density);
+        paint.setTextAlign(Paint.Align.CENTER);
+        c.drawText(runMode?"跑步模式":"走路模式",left+w/2,top+h/2+5*density,paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+    }
+
     private void updateJoystickVector(float dx, float dy, float density) {
         movement.setVector(dx,dy,58*density);
         // Share the same inverse isometric projection as continuous movement.
@@ -395,6 +416,12 @@ public final class Mir2GameView extends View {
         float density=getResources().getDisplayMetrics().density;
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
             if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
+            float modeLeft=getWidth()-150*density, modeTop=getHeight()-150*density;
+            if(e.getX()>=modeLeft && e.getX()<=getWidth()-20*density && e.getY()>=modeTop && e.getY()<=getHeight()-70*density) {
+                runMode=!runMode;
+                invalidate();
+                return true;
+            }
             // Only the visible lower-left joystick hit area starts movement.
             // Taps on the map/status area must not unexpectedly move the actor.
             float baseX=112*density, baseY=getHeight()-112*density;
