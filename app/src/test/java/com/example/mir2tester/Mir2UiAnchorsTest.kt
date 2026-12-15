@@ -8,8 +8,8 @@ class Mir2UiAnchorsTest {
     @Test fun runToggleHitAreaContainsVisibleBoundsAndSharesItsAnchor() {
         val visible = Mir2UiAnchors.runToggleBounds()
         val hit = Mir2UiAnchors.runToggleHitBounds()
-        assertEquals(116f, visible.width(), 0.0001f)
-        assertEquals(54f, visible.height(), 0.0001f)
+        assertEquals(116f, visible.right - visible.left, 0.0001f)
+        assertEquals(54f, visible.bottom - visible.top, 0.0001f)
         assertTrue(hit.left < visible.left)
         assertTrue(hit.top < visible.top)
         assertTrue(hit.right > visible.right)
