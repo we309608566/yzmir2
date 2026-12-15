@@ -325,7 +325,9 @@ public final class Mir2GameView extends View {
             int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
             int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
             drawGroundPass(canvas,left,right,top,bottom);
-            drawDecorPass(canvas,left,right,top,bottom);
+            // Middle-layer walls/decor and object sprites share one depth queue.
+            // Drawing the entire middle layer before actors would prevent walls
+            // from correctly covering a player who is behind them.
             drawObjectActorPass(canvas,left,right,top,bottom,cx,cy,tw,th,now);
         }
         drawUiOverlay(canvas);
@@ -365,13 +367,12 @@ public final class Mir2GameView extends View {
         }
     }
 
-    /** Isometric Y depth is x+y; paint objects and actor in ascending screen depth. */
+    /** Isometric Y depth is x+y; paint middle walls, objects and actor in one sorted pass. */
     private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,
                                      float cx,float cy,float tw,float th,long now) {
         // Keep fractional actor position in the depth comparison. Flooring here
-        // paints the actor in front of every object on its current integer diagonal,
-        // even when the actor is already behind that object within the tile.
-        float playerDepth=playerX+playerY;
+        // paints the actor in front of every tile on its current integer diagonal,
+        // even when the actor is already behind that tile within the diagonal.
         boolean playerDrawn=false;
         for(int depth=left+top;depth<=right+bottom;depth++) {
             if(!playerDrawn && Mir2SceneDepth.actorBeforeObject(playerX,playerY,depth,0)) {
@@ -384,6 +385,9 @@ public final class Mir2GameView extends View {
                 int y=depth-x;
                 Mir2MapReader.Tile tile=map.at(x,y);
                 PointF p=camera.worldToLogical(x,y);
+                // The middle layer contains walls/tall decor and must be interleaved
+                // with the actor by depth instead of being painted as a flat pass.
+                drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,false);
                 drawObjectLayer(canvas,tile,x,y,p.x,p.y,now);
             }
         }
