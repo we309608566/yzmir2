@@ -172,7 +172,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
         val labels = listOf("单机游戏", "联机游戏", "游戏存/读档", "素材预览")
         val actions = listOf<() -> Unit>(
-            { showLocalCharacterSelection() },
+            { showLocalLogin() },
             { showLogin() },
             { showSaveLoadOptions() },
             { startActivity(Intent(this, AssetBatchPreviewActivity::class.java)) }
@@ -226,6 +226,44 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             .show()
     }
 
+    /** Local mock authentication: no socket is opened in single-player mode. */
+    private fun showLocalLogin() {
+        base("单机登录", "本地模拟账号 · 不连接真实服务器")
+        val localUser = edit("账号").apply { setText("player") }
+        val localPassword = edit("密码").apply {
+            setText("123456")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        root.addView(localUser, LinearLayout.LayoutParams(dp(280), dp(46)).apply { topMargin = dp(10) })
+        root.addView(localPassword, LinearLayout.LayoutParams(dp(280), dp(46)).apply { topMargin = dp(8) })
+        val confirm = button("确认登录")
+        root.addView(confirm, LinearLayout.LayoutParams(dp(220), dp(46)).apply { topMargin = dp(14) })
+        val back = button("返回主菜单")
+        root.addView(back, LinearLayout.LayoutParams(dp(220), dp(42)).apply { topMargin = dp(8) })
+        status.text = "默认测试账号已填入；此登录仅用于本地单机流程。"
+        confirm.setOnClickListener {
+            if (localUser.text.toString().isBlank() || localPassword.text.toString().isBlank()) {
+                status.text = "请输入账号和密码"
+            } else {
+                account = localUser.text.toString().trim()
+                showLocalServerSelection()
+            }
+        }
+        back.setOnClickListener { showMainMenu() }
+    }
+
+    /** One simulated local server; deliberately does not call Mir2Connection. */
+    private fun showLocalServerSelection() {
+        base("选择游戏区", "本地模拟服务器 · 单机模式")
+        val server = button("东夷蛮荒一区  ·  本地")
+        root.addView(server, LinearLayout.LayoutParams(dp(320), dp(54)).apply { topMargin = dp(24) })
+        val back = button("返回登录")
+        root.addView(back, LinearLayout.LayoutParams(dp(220), dp(42)).apply { topMargin = dp(10) })
+        status.text = "已登录本地账号：$account"
+        server.setOnClickListener { showLocalCharacterSelection() }
+        back.setOnClickListener { showLocalLogin() }
+    }
+
     /** Offline single-player must not connect to the loopback multiplayer server. */
     private fun showLocalCharacterSelection() {
         base("创建单机角色", "本地角色 · 无需账号与服务器")
@@ -276,14 +314,27 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     frameIndex++
                     handler.postDelayed(this, 90L)
                 } else {
-                    startActivity(Intent(this@Mir2LoginActivity, Mir2GameActivity::class.java)
-                        .putExtra("mir2.character.name", characterName)
-                        .putExtra("mir2.character.job", job)
-                        .putExtra("mir2.mode", "single"))
+                    showLocalNoticeAndEnter(characterName, job)
                 }
             }
         }
         handler.post(advance)
+    }
+
+    /** Local mock notice is acknowledged before the map scene is opened. */
+    private fun showLocalNoticeAndEnter(characterName: String, job: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("游戏公告")
+            .setMessage("欢迎来到东夷蛮荒。\n\n当前为本地单机模拟流程，角色数据与场景由客户端本地驱动。")
+            .setCancelable(false)
+            .setPositiveButton("进入游戏") { _, _ ->
+                startActivity(Intent(this, Mir2GameActivity::class.java)
+                    .putExtra("mir2.character.name", characterName)
+                    .putExtra("mir2.character.job", job)
+                    .putExtra("mir2.mode", "single")
+                    .putExtra("mir2.account", account))
+            }
+            .show()
     }
 
     private fun statusToast(message: String) {
