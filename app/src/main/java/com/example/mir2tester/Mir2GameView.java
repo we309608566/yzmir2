@@ -136,7 +136,8 @@ public final class Mir2GameView extends View {
             Mir2MapReader.Tile t=data.at(x,y);
             if(t.backFile>0) required.add("tiles"+t.backFile);
             if(t.middleFile>0) required.add("smtiles"+t.middleFile);
-            if(t.objectFile>0) required.add("objects"+t.objectFile);
+            int objectLibrary=t.area>=0?t.area:t.objectFile;
+            if(objectLibrary>0) required.add("objects"+objectLibrary);
         }
         for(String key:required) {
             if(!libraries.containsKey(key)) openLibrary(files,key);
@@ -260,8 +261,11 @@ public final class Mir2GameView extends View {
     private void drawObjectLayer(Canvas c, Mir2MapReader.Tile tile, int gx, int gy,
                                  float left, float top, long now, boolean cellTilePass) {
         if(tile.object<0)return;
-        Mir2WixWilReader target=library(objects,"objects",tile.objectFile);
-        String suffix=tile.objectFile==0?"":String.valueOf(tile.objectFile);
+        // Delphi's classic 12-byte TMapInfo selects the object WIL via btArea.
+        // The extended JS layout stores the selector in objectFile instead.
+        int objectLibrary=tile.area>=0?tile.area:tile.objectFile;
+        Mir2WixWilReader target=library(objects,"objects",objectLibrary);
+        String suffix=objectLibrary==0?"":String.valueOf(objectLibrary);
         int image=tile.object;
         if(tile.animation>0) {
             long aniTick=now/50L; // Delphi m_nAniCount advances every 50 ms.
