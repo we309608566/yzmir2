@@ -318,13 +318,10 @@ public final class Mir2GameView extends View {
             // The virtual stick controls map-space continuously. Resolve axes separately so
             // a blocked diagonal does not freeze the free axis at a wall corner.
             float speed = running ? 4.4f : 2.8f;
-            // Delphi map coordinates advance directly by UNITX=48 and UNITY=32.
-            // The isometric appearance is inside each 48x32 tile image, not a
-            // second diamond transform of the map-cell coordinates.
-            float sx=movement.getScreenVelocityX(speed);
-            float sy=movement.getScreenVelocityY(speed);
-            float mapVX=sx/48f;
-            float mapVY=sy/32f;
+            // Delphi's map-cell axes are orthogonal: X advances by UNITX=48,
+            // Y by UNITY=32. Speed is therefore measured directly in cells/sec.
+            float mapVX=movement.getMapVelocityX(speed);
+            float mapVY=movement.getMapVelocityY(speed);
             float nx=playerX+mapVX*dt;
             float ny=playerY+mapVY*dt;
             Mir2MapReader.Tile xTarget=map.at(Math.round(nx),Math.round(playerY));
