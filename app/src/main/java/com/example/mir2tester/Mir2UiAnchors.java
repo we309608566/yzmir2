@@ -10,17 +10,17 @@ import android.graphics.RectF;
 public final class Mir2UiAnchors {
     private Mir2UiAnchors() {}
 
-    public static final float JOYSTICK_CENTER_X = 92f;
-    public static final float JOYSTICK_CENTER_Y = 390f;
-    public static final float JOYSTICK_VISUAL_RADIUS = 58f;
-    public static final float JOYSTICK_HIT_RADIUS = 92f;
+    public static final float JOYSTICK_CENTER_X = 115f;
+    public static final float JOYSTICK_CENTER_Y = 487.5f;
+    public static final float JOYSTICK_VISUAL_RADIUS = 72.5f;
+    public static final float JOYSTICK_HIT_RADIUS = 115f;
 
     /** Returns left, top, right, bottom in the 640x480 logical canvas. */
     public static float[] runToggleBoundsValues() {
-        float width = 116f;
-        float height = 54f;
-        float left = Mir2Viewport.LOGICAL_WIDTH - width - 20f;
-        float top = Mir2Viewport.LOGICAL_HEIGHT - height - 92f;
+        float width = 145f;
+        float height = 67.5f;
+        float left = Mir2Viewport.LOGICAL_WIDTH - width - 25f;
+        float top = Mir2Viewport.LOGICAL_HEIGHT - height - 115f;
         return new float[] {left, top, left + width, top + height};
     }
 
@@ -41,7 +41,7 @@ public final class Mir2UiAnchors {
     }
 
     public static RectF backHitBounds() {
-        return new RectF(Mir2Viewport.LOGICAL_WIDTH - 88f, 12f,
-                Mir2Viewport.LOGICAL_WIDTH - 8f, 58f);
+        return new RectF(Mir2Viewport.LOGICAL_WIDTH - 110f, 15f,
+                Mir2Viewport.LOGICAL_WIDTH - 10f, 72.5f);
     }
 }
