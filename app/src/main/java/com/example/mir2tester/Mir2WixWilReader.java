@@ -11,9 +11,9 @@ import java.nio.channels.FileChannel;
 /** WIX index and WIL image decoder, ported against jootm2 frontend/gfx/wil.mjs. */
 public final class Mir2WixWilReader {
     public static final class Image {
-        public final int index, offset, width, height, px, py, bits;
-        Image(int i, int o, int w, int h, int x, int y, int b) {
-            index=i; offset=o; width=w; height=h; px=x; py=y; bits=b;
+        public final int index, offset, width, height, px, py, bits, recordHeaderSize;
+        Image(int i, int o, int w, int h, int x, int y, int b, int headerSize) {
+            index=i; offset=o; width=w; height=h; px=x; py=y; bits=b; recordHeaderSize=headerSize;
         }
     }
 
@@ -120,12 +120,22 @@ public final class Mir2WixWilReader {
         int px=b.getShort(off+4), py=b.getShort(off+6);
         if(w<=0 || h<=1) return null; // Match jootm2: 1-pixel-high placeholder images are skipped.
         if(w>4096 || h>4096) throw new IOException("Unreasonable WIL image dimensions "+w+"x"+h);
+        // Delphi TWMImageInfo is 12 bytes in VerFlag libraries and 8 bytes in
+        // legacy libraries: the former also stores the four-byte bits pointer.
+        int recordHeaderSize=versionedRecordHeaderSize();
+        if(off>wilLength-recordHeaderSize) throw new IOException("Truncated WIL image header at index "+index);
         int next=nextOffset(index,off);
         long span=(long)next-off;
+        long dataBytes=span-recordHeaderSize;
         long pixelCount=(long)w*h;
-        if(span<8L+pixelCount) throw new IOException("Image record truncated at index "+index);
-        int bits=span>=8L+pixelCount*2L?16:8;
-        return new Image(index,off,w,h,px,py,bits);
+        int aligned8Row=((8*w+31)>>5)<<2;
+        long padded8Bytes=(long)aligned8Row*h;
+        if(dataBytes<pixelCount) throw new IOException("Image record truncated at index "+index);
+        // Prefer exact 8-bit row layouts before considering 16-bit data. This
+        // avoids mistaking 4-byte row padding for a second byte per pixel.
+        int bits=(dataBytes==pixelCount || dataBytes==padded8Bytes)?8:
+                (dataBytes>=pixelCount*2L?16:8);
+        return new Image(index,off,w,h,px,py,bits,recordHeaderSize);
     }
 
     /** Returns Android ARGB pixels, independently testable without Bitmap runtime. */
@@ -134,16 +144,16 @@ public final class Mir2WixWilReader {
         if(im==null) return null;
         int next=nextOffset(index,im.offset);
         int span=next-im.offset;
-        int p=im.offset+8;
+        int dataLength=span-im.recordHeaderSize;
+        int p=im.offset+im.recordHeaderSize;
         int[] pixels=new int[im.width*im.height];
         int tightRow=im.width*(im.bits/8);
         int aligned8Row=((8*im.width+31)>>5)<<2;
-        boolean padded8=im.bits==8 && (span-8)!=im.width*im.height
-                && (span-8)==aligned8Row*im.height;
+        boolean padded8=im.bits==8 && dataLength==aligned8Row*im.height && aligned8Row>im.width;
         int rowPadding=padded8 ? aligned8Row-im.width : 0;
-        if(im.bits==16 && span-8 < (long)tightRow*im.height)
+        if(im.bits==16 && dataLength < (long)tightRow*im.height)
             throw new IOException("16-bit pixels exceed WIL record at index "+index);
-        if(im.bits==8 && !padded8 && span-8 < (long)im.width*im.height)
+        if(im.bits==8 && !padded8 && dataLength < (long)im.width*im.height)
             throw new IOException("8-bit pixels exceed WIL record at index "+index);
 
         // Original JS skips 8-bit row padding at the START of each bottom-up row.
