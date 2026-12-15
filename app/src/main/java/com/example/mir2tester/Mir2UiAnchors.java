@@ -15,7 +15,7 @@ public final class Mir2UiAnchors {
     public static final float JOYSTICK_VISUAL_RADIUS = 72.5f;
     public static final float JOYSTICK_HIT_RADIUS = 115f;
 
-    /** Returns left, top, right, bottom in the 640x480 logical canvas. */
+    /** Returns left, top, right, bottom in the 800x600 logical canvas. */
     public static float[] runToggleBoundsValues() {
         float width = 145f;
         float height = 67.5f;
