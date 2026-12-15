@@ -26,7 +26,7 @@ class Mir2ViewportTest {
     @Test fun fourByThreeFillsViewportWithoutLetterbox() {
         val viewport = Mir2Viewport()
         viewport.configure(1280, 960, 2f)
-        assertEquals(2f, viewport.scale(), 0.0001f)
+        assertEquals(1.6f, viewport.scale(), 0.0001f)
         assertEquals(0f, viewport.offsetX(), 0.0001f)
         assertEquals(0f, viewport.offsetY(), 0.0001f)
         assertEquals(800f, viewport.physicalToLogicalX(1280f), 0.0001f)
