@@ -30,7 +30,7 @@ public final class Mir2GameView extends View {
     private int facing = 4;
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
-    private float scale = 1f;
+    private float scale = 1f;\n    private final Mir2Viewport viewport = new Mir2Viewport();\n    private final Mir2Camera camera = new Mir2Camera();
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
         this(context, root, onExit, "", 0);
@@ -301,20 +301,25 @@ public final class Mir2GameView extends View {
             postInvalidateOnAnimation();
         }
         canvas.drawColor(Color.rgb(25,32,24));
-        scale=Math.min(getWidth()/800f,getHeight()/480f);
-        float tw=48*scale, th=32*scale;
-        float cx=getWidth()/2f, cy=getHeight()*0.43f;
+        viewport.configure(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
+        viewport.begin(canvas);
+        scale = 1f;
+        float tw=48f, th=32f;
+        float cx=Mir2Viewport.LOGICAL_WIDTH/2f, cy=Mir2Viewport.LOGICAL_HEIGHT*0.43f;
+        camera.setLogicalCenter(cx, cy);
+        camera.setWorldPosition(playerX, playerY);
         if(map!=null) {
             // A 48x32 tile is a diamond: project map coordinates onto the
             // classic isometric screen plane instead of drawing a rectangular grid.
-            int radius=(int)((getWidth()/24f/getScaleSafe()+getHeight()/16f/getScaleSafe())*0.55f)+3;
+            int radius=(int)((Mir2Viewport.LOGICAL_WIDTH/24f+Mir2Viewport.LOGICAL_HEIGHT/16f)*0.55f)+3;
             int left=Math.max(0,(int)playerX-radius), right=Math.min(map.width-1,(int)playerX+radius);
             int top=Math.max(0,(int)playerY-radius), bottom=Math.min(map.height-1,(int)playerY+radius);
             // Ground and middle layers are separate passes, as in MapActor.mjs.
             for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+((x-playerX)-(y-playerY))*24*scale;
-                float sy=cy+((x-playerX)+(y-playerY))*16*scale;
+                android.graphics.PointF logical = camera.worldToLogical(x, y);
+                float sx=logical.x;
+                float sy=logical.y;
                 drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
             }
             // Middle/wall/decor tiles must not be painted as one global pass:
@@ -329,8 +334,9 @@ public final class Mir2GameView extends View {
                 for(int x=Math.max(left,depth-bottom);x<=Math.min(right,depth-top);x++) {
                     int y=depth-x;
                     Mir2MapReader.Tile t=map.at(x,y);
-                    float sx=cx+((x-playerX)-(y-playerY))*24*scale;
-                    float sy=cy+((x-playerX)+(y-playerY))*16*scale;
+                    android.graphics.PointF logical = camera.worldToLogical(x, y);
+                    float sx=logical.x;
+                    float sy=logical.y;
                     drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
                     drawObjectLayer(canvas,t,x,y,sx,sy,now);
                 }
@@ -352,7 +358,8 @@ public final class Mir2GameView extends View {
             canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30*getResources().getDisplayMetrics().density,paint);
         }
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
-        canvas.drawText("返回",getWidth()-72,42,paint);
+        canvas.drawText("返回",Mir2Viewport.LOGICAL_WIDTH-72f,42f,paint);
+        viewport.end(canvas);
     }
 
     private void drawPlayer(Canvas c,float cx,float cy,float tw,float th,long now) {
@@ -376,9 +383,9 @@ public final class Mir2GameView extends View {
         paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",cx-5*scale,cy+4*scale,paint);
     }
     private void drawJoystick(Canvas c) {
-        float bx=joyBaseX>0?joyBaseX:112*getResources().getDisplayMetrics().density;
-        float by=joyBaseY>0?joyBaseY:getHeight()-112*getResources().getDisplayMetrics().density;
-        float radius=58*getResources().getDisplayMetrics().density;
+        float bx=joyBaseX>0?joyBaseX:92f;
+        float by=joyBaseY>0?joyBaseY:390f;
+        float radius=58f;
         paint.setStyle(Paint.Style.FILL);paint.setColor(0x55333333);c.drawCircle(bx,by,radius,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xAAE8D2A0);c.drawCircle(bx,by,radius,paint);
         float kx=joystickHeld?joyX:bx, ky=joystickHeld?joyY:by;
@@ -387,9 +394,9 @@ public final class Mir2GameView extends View {
     }
     /** Explicit walk/run mode control; joystick magnitude changes direction only. */
     private void drawRunToggle(Canvas c) {
-        float density=getResources().getDisplayMetrics().density;
-        float w=116*density, h=54*density;
-        float left=getWidth()-w-20*density, top=getHeight()-h-92*density;
+        float density=1f;
+        float w=116f, h=54f;
+        float left=Mir2Viewport.LOGICAL_WIDTH-w-20f, top=Mir2Viewport.LOGICAL_HEIGHT-h-92f;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(runMode?0xCC6B4525:0xCC343A31);
         c.drawRoundRect(left,top,left+w,top+h,10*density,10*density,paint);
@@ -412,27 +419,29 @@ public final class Mir2GameView extends View {
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-        float density=getResources().getDisplayMetrics().density;
+        float density=1f;
+        float logicalX=viewport.physicalToLogicalX(e.getX());
+        float logicalY=viewport.physicalToLogicalY(e.getY());
         if(e.getAction()==MotionEvent.ACTION_DOWN) {
-            if(e.getX()>getWidth()-100*density && e.getY()<80*density){if(onExit!=null)onExit.run();return true;}
-            float modeLeft=getWidth()-150*density, modeTop=getHeight()-150*density;
-            if(e.getX()>=modeLeft && e.getX()<=getWidth()-20*density && e.getY()>=modeTop && e.getY()<=getHeight()-70*density) {
+            if(!viewport.containsPhysical(e.getX(),e.getY())) return true;
+            if(logicalX>540f && logicalY<55f){if(onExit!=null)onExit.run();return true;}
+            float modeLeft=490f, modeTop=330f;
+            if(logicalX>=modeLeft && logicalX<=620f && logicalY>=modeTop && logicalY<=410f) {
                 runMode=!runMode;
                 invalidate();
                 return true;
             }
-            // Only the visible lower-left joystick hit area starts movement.
-            // Taps on the map/status area must not unexpectedly move the actor.
-            float baseX=112*density, baseY=getHeight()-112*density;
-            float dx=e.getX()-baseX, dy=e.getY()-baseY;
-            float hitRadius=92*density;
+            // Hit-test the same 640x480 logical space used to draw the joystick.
+            float baseX=92f, baseY=390f;
+            float dx=logicalX-baseX, dy=logicalY-baseY;
+            float hitRadius=92f;
             if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
-            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=e.getX();joyY=e.getY();
+            joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=logicalX;joyY=logicalY;
             updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
-            joyX=e.getX();joyY=e.getY();
+            joyX=logicalX;joyY=logicalY;
             updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
