@@ -368,7 +368,10 @@ public final class Mir2GameView extends View {
     /** Isometric Y depth is x+y; paint objects and actor in ascending screen depth. */
     private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,
                                      float cx,float cy,float tw,float th,long now) {
-        int playerDepth=(int)Math.floor(playerX+playerY);
+        // Keep fractional actor position in the depth comparison. Flooring here
+        // paints the actor in front of every object on its current integer diagonal,
+        // even when the actor is already behind that object within the tile.
+        float playerDepth=playerX+playerY;
         boolean playerDrawn=false;
         for(int depth=left+top;depth<=right+bottom;depth++) {
             if(!playerDrawn && playerDepth<=depth) {
