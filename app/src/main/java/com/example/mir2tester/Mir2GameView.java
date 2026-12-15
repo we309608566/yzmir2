@@ -317,7 +317,6 @@ public final class Mir2GameView extends View {
         viewport.configure(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
         viewport.begin(canvas);
         scale = 1f;
-        float tw=48f, th=32f;
         float cx=Mir2Viewport.LOGICAL_WIDTH/2f, cy=Mir2Viewport.LOGICAL_HEIGHT*0.43f;
         camera.setLogicalCenter(cx, cy);
         // Actor DrawChr is anchored one map row above its logical standing tile.
@@ -326,7 +325,8 @@ public final class Mir2GameView extends View {
             // Four explicit scene passes: Ground -> Decor -> Object/Actor -> UI.
             // The camera is applied only to map-space passes; overlay controls below
             // remain in the fixed 640x480 logical canvas.
-            int radius=(int)((Mir2Viewport.LOGICAL_WIDTH/24f+Mir2Viewport.LOGICAL_HEIGHT/16f)*0.55f)+3;
+            int radiusX=(int)Math.ceil(Mir2Viewport.LOGICAL_WIDTH/48f)+3;
+            int radiusY=(int)Math.ceil(Mir2Viewport.LOGICAL_HEIGHT/32f)+4;
             int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
             int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
             drawGroundPass(canvas,left,right,top,bottom);
