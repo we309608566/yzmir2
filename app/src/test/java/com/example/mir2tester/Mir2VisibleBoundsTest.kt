@@ -7,7 +7,7 @@ import org.junit.Test
 class Mir2VisibleBoundsTest {
     @Test fun boundsFollowTheLogicalViewportAndCamera() {
         val camera = Mir2Camera()
-        camera.setLogicalCenter(320f, 206.4f)
+        camera.setLogicalCenter(400f, 258f)
         camera.setWorldPosition(350f, 244f)
         val bounds = Mir2VisibleBounds.calculate(camera, 700, 700, 2, 2, 8)
         assertEquals(339, bounds.left)
@@ -18,7 +18,7 @@ class Mir2VisibleBoundsTest {
 
     @Test fun boundsClampAtMapEdges() {
         val camera = Mir2Camera()
-        camera.setLogicalCenter(320f, 206.4f)
+        camera.setLogicalCenter(400f, 258f)
         camera.setWorldPosition(1f, 1f)
         val bounds = Mir2VisibleBounds.calculate(camera, 20, 20, 2, 2, 8)
         assertEquals(0, bounds.left)
