@@ -23,22 +23,36 @@ public class Mir2WixWilReaderTest {
         byte[] bytes=new byte[56];
         ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(44,1);
-        b.putInt(48,1); // TWMIndexHeader.VerFlag
+        b.putInt(48,1);
         b.putInt(52,offset);
         return bytes;
     }
 
-    private static byte[] palette() {
+    private static byte[] palette(boolean green) {
         byte[] p=new byte[1024];
         for(int i=0;i<256;i++) {
-            p[i*4]=(byte)i; p[i*4+1]=0; p[i*4+2]=0; p[i*4+3]=(byte)255;
+            p[i*4]=0; // B
+            p[i*4+1]=(byte)(green?i:0); // G
+            p[i*4+2]=(byte)(green?0:i); // R
+            p[i*4+3]=0; // Windows reserved byte, not alpha.
         }
         return p;
+    }
+
+    private static void writeWilPalette(byte[] wil,int offset,byte[] rgba) {
+        for(int i=0;i<256;i++) {
+            int p=offset+i*4;
+            wil[p]=rgba[i*4+2];     // B
+            wil[p+1]=rgba[i*4+1];   // G
+            wil[p+2]=rgba[i*4];     // R
+            wil[p+3]=0;             // reserved
+        }
     }
 
     private static byte[] wil(int width,int height,byte[] data) {
         byte[] bytes=new byte[DATA_OFFSET+8+data.length];
         ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        writeWilPalette(bytes,56,palette(false));
         b.putShort(DATA_OFFSET,(short)width);
         b.putShort(DATA_OFFSET+2,(short)height);
         b.putShort(DATA_OFFSET+4,(short)-2);
@@ -50,7 +64,8 @@ public class Mir2WixWilReaderTest {
     private static byte[] versionedWil(int width,int height,byte[] data) {
         byte[] bytes=new byte[VERSIONED_DATA_OFFSET+8+data.length];
         ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        b.putInt(56,1); // TWMImageHeader.VerFlag; palette is 4 bytes later than legacy.
+        b.putInt(56,1);
+        writeWilPalette(bytes,60,palette(false));
         b.putShort(VERSIONED_DATA_OFFSET,(short)width);
         b.putShort(VERSIONED_DATA_OFFSET+2,(short)height);
         b.putShort(VERSIONED_DATA_OFFSET+4,(short)-5);
@@ -61,7 +76,7 @@ public class Mir2WixWilReaderTest {
 
     @Test public void readsWixCountAndImageAnchors() throws Exception {
         byte[] data={1,2,3,4,5,6};
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette());
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette(false));
         Mir2WixWilReader.Image im=r.imageInfo(0);
         Assert.assertEquals(1,r.imageCount());
         Assert.assertEquals(3,im.width);
@@ -75,7 +90,7 @@ public class Mir2WixWilReaderTest {
         byte[] data={11,12,13,14};
         Mir2WixWilReader r=Mir2WixWilReader.open(
                 versionedWix(VERSIONED_DATA_OFFSET),
-                versionedWil(2,2,data),palette());
+                versionedWil(2,2,data),palette(false));
         Mir2WixWilReader.Image im=r.imageInfo(0);
         Assert.assertEquals(1,r.imageCount());
         Assert.assertEquals(-5,im.px);
@@ -84,9 +99,21 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(2,im.height);
     }
 
+    @Test public void usesThePaletteEmbeddedInEachWilLibrary() throws Exception {
+        byte[] data={0,7,0,7};
+        byte[] bytes=wil(2,2,data);
+        writeWilPalette(bytes,56,palette(true));
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),bytes,palette(false));
+        int[] pixels=r.decodePixels(0);
+        Assert.assertEquals(0,(pixels[0]>>>16)&255);
+        Assert.assertEquals(7,(pixels[0]>>>8)&255);
+        Assert.assertEquals(0,(pixels[1]>>>16)&255);
+        Assert.assertEquals(7,(pixels[1]>>>8)&255);
+    }
+
     @Test public void decodesEightBitPaletteAndBottomUpRows() throws Exception {
         byte[] data={99,1,2,3,99,4,5,6};
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette());
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette(false));
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(6,pixels.length);
         Assert.assertEquals(4,(pixels[0]>>>16)&255);
@@ -99,7 +126,7 @@ public class Mir2WixWilReaderTest {
 
     @Test public void decodesSixteenBitRgb565AndBlackTransparency() throws Exception {
         byte[] data={0x00,(byte)0xf8,(byte)0xe0,0x07};
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(1,2,data),palette());
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(1,2,data),palette(false));
         Assert.assertEquals(16,r.imageInfo(0).bits);
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(0xff00fc00,pixels[0]);
@@ -112,7 +139,7 @@ public class Mir2WixWilReaderTest {
         File temp=File.createTempFile("mir2-wil-", ".wil");
         temp.deleteOnExit();
         try(FileOutputStream out=new FileOutputStream(temp)){out.write(wilBytes);}
-        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),temp,palette());
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),temp,palette(false));
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(4,pixels.length);
         Assert.assertEquals(3,(pixels[0]>>>16)&255);
@@ -123,14 +150,14 @@ public class Mir2WixWilReaderTest {
 
     @Test(expected=java.io.IOException.class)
     public void rejectsWixOffsetOutsideWil() throws Exception {
-        Mir2WixWilReader.open(wix(DATA_OFFSET+100),wil(2,2,new byte[]{1,2,3,4}),palette());
+        Mir2WixWilReader.open(wix(DATA_OFFSET+100),wil(2,2,new byte[]{1,2,3,4}),palette(false));
     }
 
     @Test(expected=java.io.IOException.class)
     public void rejectsTruncatedWixIndexArray() throws Exception {
         byte[] broken=new byte[48];
         ByteBuffer.wrap(broken).order(ByteOrder.LITTLE_ENDIAN).putInt(44,1);
-        Mir2WixWilReader.open(broken,wil(2,2,new byte[]{1,2,3,4}),palette());
+        Mir2WixWilReader.open(broken,wil(2,2,new byte[]{1,2,3,4}),palette(false));
     }
 
     @Test(expected=java.io.IOException.class)
@@ -139,6 +166,6 @@ public class Mir2WixWilReaderTest {
         ByteBuffer b=ByteBuffer.wrap(broken).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(44,1);
         b.putInt(48,1);
-        Mir2WixWilReader.open(broken,versionedWil(2,2,new byte[]{1,2,3,4}),palette());
+        Mir2WixWilReader.open(broken,versionedWil(2,2,new byte[]{1,2,3,4}),palette(false));
     }
 }
