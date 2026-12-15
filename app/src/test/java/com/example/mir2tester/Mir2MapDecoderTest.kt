@@ -52,4 +52,13 @@ class Mir2MapDecoderTest {
     fun rejectsTruncatedHeader() {
         Mir2MapDecoder.decode(ByteArray(20))
     }
+
+    @Test(expected = java.io.IOException::class)
+    fun rejectsDimensionsThatWouldCauseExcessiveAllocation() {
+        val bytes = ByteArray(52)
+        val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        header.putShort(0, 2049.toShort())
+        header.putShort(2, 1)
+        Mir2MapDecoder.decode(bytes)
+    }
 }
