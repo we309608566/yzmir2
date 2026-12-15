@@ -87,6 +87,7 @@ public final class Mir2WixWilReader {
         if(paletteOffset<0 || (long)paletteOffset+1024L>wil.limit())
             throw new IOException("WIL palette outside file");
         byte[] rgba=new byte[1024];
+        boolean hasColor=false;
         for(int i=0;i<256;i++) {
             int p=paletteOffset+i*4;
             int blue=wil.get(p)&255;
@@ -95,10 +96,11 @@ public final class Mir2WixWilReader {
             rgba[i*4]=(byte)red;
             rgba[i*4+1]=(byte)green;
             rgba[i*4+2]=(byte)blue;
+            if(i>0 && (red!=0 || green!=0 || blue!=0)) hasColor=true;
             // Delphi surfaces use palette index zero as the transparent color.
             rgba[i*4+3]=(byte)(i==0?0:255);
         }
-        return rgba;
+        return hasColor?rgba:fallback.clone();
     }
 
     public int imageCount(){ return offsets.length; }
