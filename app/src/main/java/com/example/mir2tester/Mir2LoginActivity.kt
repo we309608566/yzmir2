@@ -410,7 +410,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         .put("job", job.selectedItemPosition).put("sex", 0).put("level", 1))
                     persistLocalCharacters(current)
                     selectedName = characterName
-                    playStoneGateAnimation(characterName, job.selectedItemPosition)
+                    // Character creation returns to the original selection screen;
+                    // entering the world remains an explicit Start-button action.
+                    showLocalCharacterSelection()
                 }
             }.setNegativeButton("取消", null).show()
     }
