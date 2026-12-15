@@ -396,36 +396,48 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             .putString(localCharactersKey(), characters.toString()).apply()
     }
 
-    /** Play the original ten ChrSel gate frames before entering the local map. */
+    /** Play the original ten ChrSel gate frames inside the shared 800x600 logical canvas. */
     private fun playStoneGateAnimation(characterName: String, job: Int) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val gate = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        val caption = TextView(this).apply {
-            text = "城门开启中…"
-            gravity = Gravity.CENTER
-            textSize = 18f
-            setTextColor(GOLD)
-            setShadowLayer(4f, 1f, 2f, Color.BLACK)
+        val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
+        if (background != null) {
+            frame.background = BitmapDrawable(resources, background).apply { gravity = Gravity.FILL }
         }
-        frame.addView(gate, FrameLayout.LayoutParams(-1, -1))
-        frame.addView(caption, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
-        setContentView(frame)
-        val handler = android.os.Handler(mainLooper)
-        var frameIndex = 0
-        val advance = object : Runnable {
-            override fun run() {
-                if (isFinishing || isDestroyed) return
-                if (frameIndex < 10) {
-                    val bitmap = try { uiAssets?.chrSel(23 + frameIndex) } catch (_: Exception) { null }
-                    if (bitmap != null) gate.setImageBitmap(bitmap)
-                    frameIndex++
-                    handler.postDelayed(this, 90L)
-                } else {
-                    showLocalNoticeAndEnter(characterName, job)
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            val gate = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+            canvas.addView(gate, FrameLayout.LayoutParams(-1, -1))
+            val caption = TextView(this).apply {
+                text = "城门开启中…"
+                gravity = Gravity.CENTER
+                textSize = 18f * scale
+                setTextColor(GOLD)
+                setShadowLayer(4f * scale, scale, 2f * scale, Color.BLACK)
+            }
+            canvas.addView(caption, FrameLayout.LayoutParams(-1, px(48), Gravity.BOTTOM))
+            setContentView(frame)
+            val handler = android.os.Handler(mainLooper)
+            var frameIndex = 0
+            val advance = object : Runnable {
+                override fun run() {
+                    if (isFinishing || isDestroyed) return
+                    if (frameIndex < 10) {
+                        val bitmap = try { uiAssets?.chrSel(23 + frameIndex) } catch (_: Exception) { null }
+                        if (bitmap != null) gate.setImageBitmap(bitmap)
+                        else caption.text = "城门动画素材缺失：ChrSel[" + (frameIndex + 23) + "]"
+                        frameIndex++
+                        handler.postDelayed(this, 90L)
+                    } else {
+                        showLocalNoticeAndEnter(characterName, job)
+                    }
                 }
             }
+            handler.post(advance)
         }
-        handler.post(advance)
     }
 
     /** Local mock notice is acknowledged before the map scene is opened. */
