@@ -47,7 +47,8 @@ public final class Mir2Viewport {
     public boolean containsPhysical(float x, float y) {
         float lx = physicalToLogicalX(x);
         float ly = physicalToLogicalY(y);
-        return lx >= 0f && lx <= LOGICAL_WIDTH && ly >= 0f && ly <= LOGICAL_HEIGHT;
+        // Match Canvas.clipRect's half-open hit-test bounds: right/bottom edges are outside.
+        return lx >= 0f && lx < LOGICAL_WIDTH && ly >= 0f && ly < LOGICAL_HEIGHT;
     }
 
     public RectF physicalToLogical(RectF rect) {
