@@ -53,14 +53,24 @@ public final class Mir2WixWilReader {
         if (wix==null || wix.length<48) throw new IOException("WIX header shorter than 48 bytes");
         if (wil==null || wil.limit()<1080) throw new IOException("WIL file shorter than 1080-byte image-data header");
         if (rgbaPalette==null || rgbaPalette.length<1024) throw new IOException("Palette must contain 256 RGBA entries");
+
+        // Delphi TWMImageHeader is 56 bytes in the legacy format and 60 bytes
+        // when VerFlag is present. The palette follows that header, so image
+        // records begin at 1080 (legacy) or 1084 (versioned).
+        ByteBuffer wilHeader=wil.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN);
+        boolean versioned=wil.limit()>=60 && wilHeader.getInt(56)!=0;
+        int imageDataStart=versioned?1084:1080;
+        int wixTableStart=versioned?52:48; // TWMIndexHeader: optional VerFlag adds four bytes.
+
         ByteBuffer b=ByteBuffer.wrap(wix).order(ByteOrder.LITTLE_ENDIAN);
         long count=b.getInt(44)&0xffffffffL;
-        if (count>1_000_000L || 48L+count*4L>wix.length) throw new IOException("Invalid WIX image count "+count);
+        if (count>1_000_000L || (long)wixTableStart+count*4L>wix.length)
+            throw new IOException("Invalid WIX image count "+count+" for "+(versioned?"versioned":"legacy")+" header");
         int[] offsets=new int[(int)count];
         int wilLength=wil.limit();
         for(int i=0;i<offsets.length;i++) {
-            long off=b.getInt(48+i*4)&0xffffffffL;
-            if(off<1080L) offsets[i]=0;
+            long off=b.getInt(wixTableStart+i*4)&0xffffffffL;
+            if(off<imageDataStart) offsets[i]=0;
             else if(off>wilLength-8L) throw new IOException("WIX offset outside WIL at image "+i+": "+off);
             else offsets[i]=(int)off;
         }
