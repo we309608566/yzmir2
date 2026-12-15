@@ -57,8 +57,8 @@ object Mir2MapDecoder {
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val width = buffer.getShort(0).toInt() and 0xffff
         val height = buffer.getShort(2).toInt() and 0xffff
-        if (width == 0 || height == 0) {
-            throw IOException("Invalid MAP dimensions: ${width}x${height}")
+        if (width == 0 || height == 0 || width > 2048 || height > 2048) {
+            throw IOException("Invalid MAP dimensions: ${width}x${height} (supported range: 1..2048)")
         }
 
         val cellCount = width.toLong() * height.toLong()
