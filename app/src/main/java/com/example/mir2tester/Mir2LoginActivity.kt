@@ -382,7 +382,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     private fun showCreateLocalCharacterDialog() {
         if (loadLocalCharacters().length() >= 2) {
-            status.text = "每个本地账号最多创建两个角色"
+            statusToast("每个本地账号最多创建两个角色")
             return
         }
         val name = edit("角色名称（最多 14 个字符）")
@@ -400,11 +400,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     current.optJSONObject(it)?.optString("name") == characterName
                 }
                 if (characterName.isBlank() || characterName.length > 14) {
-                    status.text = "角色名称不能为空且不能超过14个字符"
+                    statusToast("角色名称不能为空且不能超过14个字符")
                 } else if (duplicate) {
-                    status.text = "角色名称已存在"
+                    statusToast("角色名称已存在")
                 } else if (current.length() >= 2) {
-                    status.text = "每个本地账号最多创建两个角色"
+                    statusToast("每个本地账号最多创建两个角色")
                 } else {
                     current.put(JSONObject().put("name", characterName)
                         .put("job", job.selectedItemPosition).put("sex", 0).put("level", 1))
