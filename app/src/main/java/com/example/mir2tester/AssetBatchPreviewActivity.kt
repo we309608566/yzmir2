@@ -8,6 +8,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import android.graphics.Bitmap
+import android.view.ViewGroup
 import java.io.File
 
 /** Eight-category batch preview harness. Filename classification is heuristic; opaque legacy names remain selectable. */
@@ -37,6 +39,8 @@ class AssetBatchPreviewActivity : Activity() {
     private lateinit var categorySpinner: Spinner
     private lateinit var librarySpinner: Spinner
     private lateinit var image: ImageView
+    private lateinit var thumbnailGrid: GridView
+    private val thumbnailBitmaps = ArrayList<Bitmap>()
     private lateinit var status: TextView
     private lateinit var detail: TextView
     private lateinit var playButton: Button
@@ -95,16 +99,22 @@ class AssetBatchPreviewActivity : Activity() {
             setBackgroundColor(Color.rgb(12, 12, 12)); scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
         }
         page.addView(image, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(4), 0, dp(4)) })
+        thumbnailGrid = GridView(this).apply {
+            numColumns = 4
+            horizontalSpacing = dp(5)
+            verticalSpacing = dp(5)
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            adapter = ThumbnailAdapter()
+            visibility = View.GONE
+        }
+        page.addView(thumbnailGrid, LinearLayout.LayoutParams(-1, dp(300)))
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
         controls.addView(Button(this).apply { text = "上一张"; setOnClickListener { stopPlay(); showImage((imageIndex - 1).coerceAtLeast(0)) } })
         playButton = Button(this).apply { text = "批量播放"; setOnClickListener { togglePlay() } }
         controls.addView(playButton)
         controls.addView(Button(this).apply { text = "下一张"; setOnClickListener { stopPlay(); showImage((imageIndex + 1).coerceAtMost((imageCount - 1).coerceAtLeast(0))) } })
         page.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
-        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
-        bottom.addView(Button(this).apply { text = "重新扫描"; setOnClickListener { scanLocalResources() } })
-        bottom.addView(Button(this).apply { text = "返回"; setOnClickListener { finish() } })
-        page.addView(bottom, LinearLayout.LayoutParams(-1, dp(46)))
+        thumbnailGrid.setOnItemClickListener { _, _, position, _ -> stopPlay(); showImage(position) }
         setContentView(page)
 
         categorySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, categories.map { it.title })
@@ -183,9 +193,43 @@ class AssetBatchPreviewActivity : Activity() {
             val matched = categories[currentCategory].pattern.containsMatchIn(lib.wil.name)
             status.text = "${if (matched) "文件名匹配候选" else "通用候选库"}：${lib.wil.name}；共 ${imageCount} 帧/图片。"
             showImage(0)
+            refreshThumbnails()
         } catch (e: Exception) {
             currentLibrary = lib; reader = null; imageCount = 0; imageIndex = 0; image.setImageDrawable(null)
+            refreshThumbnails()
             status.text = "加载失败：${lib.wil.name} · ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private inner class ThumbnailAdapter : BaseAdapter() {
+        override fun getCount(): Int = thumbnailBitmaps.size
+        override fun getItem(position: Int): Any = thumbnailBitmaps[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val cell = (convertView as? ImageView) ?: ImageView(this@AssetBatchPreviewActivity).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(Color.rgb(12, 12, 12))
+                layoutParams = AbsListView.LayoutParams(-1, dp(88))
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+            }
+            cell.setImageBitmap(thumbnailBitmaps[position])
+            cell.contentDescription = "素材帧索引 $position"
+            return cell
+        }
+    }
+
+    private fun refreshThumbnails() {
+        thumbnailBitmaps.clear()
+        val decoder = reader
+        if (decoder != null) {
+            val count = minOf(12, imageCount)
+            for (i in 0 until count) {
+                try { decoder.decode(i)?.let { thumbnailBitmaps.add(it) } } catch (_: Exception) { }
+            }
+        }
+        if (::thumbnailGrid.isInitialized) {
+            (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged()
+            thumbnailGrid.visibility = if (thumbnailBitmaps.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
@@ -211,13 +255,14 @@ class AssetBatchPreviewActivity : Activity() {
 
     private fun showMapSummary(selected: File? = maps.firstOrNull()) {
         if (selected == null) {
-            image.setImageDrawable(null); status.text = "没有找到 MAP 文件。地图画面还需关联对应 WIL 地砖图集。"; return
+            image.setImageDrawable(null); thumbnailBitmaps.clear(); (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged(); thumbnailGrid.visibility = View.GONE; status.text = "没有找到 MAP 文件。地图画面还需关联对应 WIL 地砖图集。"; return
         }
         val map = selected
         try {
             val data = Mir2MapDecoder.decode(map)
             val sample = data.tiles[0][0]
             image.setImageDrawable(null)
+            thumbnailBitmaps.clear(); (thumbnailGrid.adapter as? BaseAdapter)?.notifyDataSetChanged(); thumbnailGrid.visibility = View.GONE
             status.text = "MAP：${map.name} · ${data.width}×${data.height} · 图块 ${data.width.toLong() * data.height} · 首格引用：地面 ${sample.background} / 中层 ${sample.middle} / 物件 ${sample.objectImage} · ${map.length()} bytes。当前为结构抽检，非地图画面渲染。"
         } catch (e: Exception) {
             image.setImageDrawable(null); status.text = "MAP 解析失败：${map.name} · ${e.javaClass.simpleName}: ${e.message}"
@@ -237,5 +282,12 @@ class AssetBatchPreviewActivity : Activity() {
         handler.removeCallbacks(tick)
     }
 
-    override fun onDestroy() { stopPlay(); super.onDestroy() }
+    override fun onDestroy() {
+        stopPlay()
+        thumbnailBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+        thumbnailBitmaps.clear()
+        image.setImageDrawable(null)
+        reader = null
+        super.onDestroy()
+    }
 }
