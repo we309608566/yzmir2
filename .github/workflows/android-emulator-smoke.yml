@@ -2,7 +2,7 @@ name: Android Emulator Visual Smoke
 
 on:
   push:
-    branches: ["main", "rebuild/full-client-integration"]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
