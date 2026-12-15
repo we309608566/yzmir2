@@ -170,11 +170,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setShadowLayer(5f, 2f, 3f, Color.BLACK)
         }
         frame.addView(shade, FrameLayout.LayoutParams(-1, d(72), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(65) })
-        val labels = listOf("单机游戏", "局域网联机", "游戏存档")
+        val labels = listOf("单机游戏", "联机游戏", "游戏存/读档", "素材预览")
         val actions = listOf<() -> Unit>(
             { showLocalCharacterSelection() },
             { showLogin() },
-            { statusToast("游戏存档入口已保留，存档功能尚未接入") }
+            { showSaveLoadOptions() },
+            { startActivity(Intent(this, AssetBatchPreviewActivity::class.java)) }
         )
         for (i in labels.indices) {
             val idx = 161 + i
@@ -207,11 +208,22 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             val w = bitmap?.width?.coerceIn(170, 280) ?: 230
             val h = bitmap?.height?.coerceIn(42, 76) ?: 56
-            frame.addView(button, FrameLayout.LayoutParams(d(w), d(h), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = d(205 + i * 82)
+            val buttonHeight = if (i == 3) 48 else h
+            frame.addView(button, FrameLayout.LayoutParams(d(w), d(buttonHeight), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = d(175 + i * 66)
             })
         }
         setContentView(frame)
+    }
+
+    private fun showSaveLoadOptions() {
+        AlertDialog.Builder(this)
+            .setTitle("游戏存档")
+            .setItems(arrayOf("保存游戏", "读取存档")) { _, which ->
+                statusToast(if (which == 0) "存档数据持久化尚在接入，当前不会覆盖任何文件" else "尚无可读取的本地角色存档")
+            }
+            .setNegativeButton("返回", null)
+            .show()
     }
 
     /** Offline single-player must not connect to the loopback multiplayer server. */
