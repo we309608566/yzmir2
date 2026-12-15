@@ -12,7 +12,12 @@ public final class Mir2MapReader {
         public final boolean canStand, highWall, blend;
         Tile(int x,int y,int back,int middle,int object,int doorIndex,int doorOffset,int animation,int animationTick,int objectFile,int light,int backFile,int middleFile) {
             this.x=x; this.y=y; this.back=decodeImage(back); this.middle=decodeImage(middle); this.object=decodeImage(object);
-            this.canStand=(back&0x8000)==0 && (middle&0x8000)==0 && (object&0x8000)==0;
+            // Delphi TMap.CanMove checks the back and front (wFrImg) high
+            // bits, but deliberately does not use wMidImg as a walk blocker.
+            // A marked door is blocked until its open bit is set in btDoorOffset.
+            boolean blockedLayer=(back&0x8000)!=0 || (object&0x8000)!=0;
+            boolean closedDoor=(doorIndex&0x80)!=0 && (doorOffset&0x80)==0;
+            this.canStand=!blockedLayer && !closedDoor;
             this.highWall=(object&0x8000)!=0; this.doorIndex=doorIndex; this.doorOffset=doorOffset;
             this.animation=animation&0x7f; this.blend=(animation&0x80)!=0; this.animationTick=animationTick;
             this.objectFile=objectFile==0?0:objectFile+1; this.light=light;
