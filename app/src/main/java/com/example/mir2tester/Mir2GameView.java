@@ -460,7 +460,7 @@ public final class Mir2GameView extends View {
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
             joyX=logicalX;joyY=logicalY;
-            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);invalidate();return true;
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY);invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) {
             joystickHeld=false;movement.release();invalidate();return true;
