@@ -41,6 +41,7 @@ class AssetBatchPreviewActivity : Activity() {
     private lateinit var image: ImageView
     private lateinit var thumbnailGrid: GridView
     private val thumbnailBitmaps = ArrayList<Bitmap>()
+    private var displayedBitmap: Bitmap? = null
     private lateinit var status: TextView
     private lateinit var detail: TextView
     private lateinit var playButton: Button
@@ -218,8 +219,19 @@ class AssetBatchPreviewActivity : Activity() {
         }
     }
 
-    private fun refreshThumbnails() {
+    private fun clearThumbnailBitmaps() {
+        thumbnailBitmaps.forEach { if (!it.isRecycled) it.recycle() }
         thumbnailBitmaps.clear()
+    }
+
+    private fun releaseDisplayedBitmap() {
+        image.setImageDrawable(null)
+        displayedBitmap?.let { if (!it.isRecycled) it.recycle() }
+        displayedBitmap = null
+    }
+
+    private fun refreshThumbnails() {
+        clearThumbnailBitmaps()
         val decoder = reader
         if (decoder != null) {
             val count = minOf(12, imageCount)
@@ -242,13 +254,16 @@ class AssetBatchPreviewActivity : Activity() {
             val bitmap = decoder.decode(safe)
             imageIndex = safe
             if (bitmap == null || info == null) {
-                image.setImageDrawable(null); status.text = "索引 $safe：空帧/占位帧（已跳过显示）"
+                releaseDisplayedBitmap()
+                status.text = "索引 $safe：空帧/占位帧（已跳过显示）"
             } else {
+                displayedBitmap?.let { if (!it.isRecycled) it.recycle() }
+                displayedBitmap = bitmap
                 image.setImageBitmap(bitmap)
                 status.text = "${currentLibrary?.wil?.name}  |  索引 $safe / ${imageCount - 1}  |  ${info.width}×${info.height}  |  偏移 ${info.px},${info.py}  |  ${info.bits} bit"
             }
         } catch (e: Exception) {
-            image.setImageDrawable(null)
+            releaseDisplayedBitmap()
             status.text = "解码异常：${currentLibrary?.wil?.name} #$safe · ${e.javaClass.simpleName}: ${e.message}"
         }
     }
