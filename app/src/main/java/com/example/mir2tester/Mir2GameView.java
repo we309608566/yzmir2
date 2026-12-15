@@ -358,23 +358,23 @@ public final class Mir2GameView extends View {
         }
     }
 
-    /** Object sprites and the player share one stable Y-ascending painter pass. */
+    /** Isometric Y depth is x+y; paint objects and actor in ascending screen depth. */
     private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,
                                      float cx,float cy,float tw,float th,long now) {
+        int playerDepth=(int)Math.floor(playerX+playerY);
         boolean playerDrawn=false;
-        for(int y=top;y<=bottom;y++) {
-            if(!playerDrawn && playerY<y) {
+        for(int depth=left+top;depth<=right+bottom;depth++) {
+            if(!playerDrawn && playerDepth<=depth) {
                 drawPlayer(canvas,cx,cy,tw,th,now);
                 playerDrawn=true;
             }
-            for(int x=left;x<=right;x++) {
+            int minX=Math.max(left,depth-bottom);
+            int maxX=Math.min(right,depth-top);
+            for(int x=minX;x<=maxX;x++) {
+                int y=depth-x;
                 Mir2MapReader.Tile tile=map.at(x,y);
                 PointF p=camera.worldToLogical(x,y);
                 drawObjectLayer(canvas,tile,x,y,p.x,p.y,now);
-            }
-            if(!playerDrawn && playerY<=y+1f) {
-                drawPlayer(canvas,cx,cy,tw,th,now);
-                playerDrawn=true;
             }
         }
         if(!playerDrawn) drawPlayer(canvas,cx,cy,tw,th,now);
