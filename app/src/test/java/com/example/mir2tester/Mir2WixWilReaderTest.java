@@ -127,6 +127,16 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(3,(pixels[5]>>>16)&255);
     }
 
+
+    @Test public void narrowEightBitRowsAreNotMistakenForSixteenBitPixels() throws Exception {
+        byte[] data={0,1,0,0,0,2,0,0}; // one pixel plus three bytes of row padding
+        Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(1,2,data),palette(false));
+        Assert.assertEquals(8,r.imageInfo(0).bits);
+        int[] pixels=r.decodePixels(0);
+        Assert.assertEquals(2,(pixels[0]>>>16)&255);
+        Assert.assertEquals(1,(pixels[1]>>>16)&255);
+    }
+
     @Test public void decodesSixteenBitRgb565AndBlackTransparency() throws Exception {
         byte[] data={0x00,(byte)0xf8,(byte)0xe0,0x07};
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(1,2,data),palette(false));
