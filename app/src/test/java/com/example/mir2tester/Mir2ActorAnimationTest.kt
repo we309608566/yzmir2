@@ -1,6 +1,7 @@
 package com.example.mir2tester
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Mir2ActorAnimationTest {
@@ -22,7 +23,6 @@ class Mir2ActorAnimationTest {
         assertEquals(200, Mir2ActorAnimation.frameIndex(0, Mir2ActorAnimation.Action.ATTACK, 0, 0))
         assertEquals(392, Mir2ActorAnimation.frameIndex(0, Mir2ActorAnimation.Action.SPELL, 0, 0))
     }
-}
 
     @Test fun directionWrapsAndNegativeElapsedTimeNeverMovesBeforeActionStart() {
         val walk = Mir2ActorAnimation.Action.WALK
