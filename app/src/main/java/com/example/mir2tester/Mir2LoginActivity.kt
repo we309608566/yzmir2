@@ -513,8 +513,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                                 (container.getChildAt(0) as? ImageView)?.setImageBitmap(bmp)
                             }
                             v.alpha = 1f
-                            serverChosen = true
-                            connection.send("listCharacters")
+                            // Match the visible button rectangle: releasing outside
+                            // its bounds cancels selection instead of firing a false hit.
+                            val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
+                            if (inside) {
+                                serverChosen = true
+                                connection.send("listCharacters")
+                            }
                             return@setOnTouchListener true
                         }
                         android.view.MotionEvent.ACTION_CANCEL -> {
