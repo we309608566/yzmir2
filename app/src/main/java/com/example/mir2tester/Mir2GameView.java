@@ -31,6 +31,7 @@ public final class Mir2GameView extends View {
     private int facing = 4;
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
+    private boolean hasAnimatedObjects;
     private float scale = 1f;
     private final Mir2Viewport viewport = new Mir2Viewport();
     private final Mir2Camera camera = new Mir2Camera();
@@ -87,6 +88,19 @@ public final class Mir2GameView extends View {
             objects = openLibrary(files, "objects");
             hum = openLibrary(files, "hum");
             loadReferencedLibraries(files, loadedMap);
+            // Scene animation is driven by Delphi's 50 ms scene tick even while
+            // the player is standing still. Detect animated map cells once at load
+            // time so the renderer can idle without a permanent redraw loop on static maps.
+            hasAnimatedObjects = false;
+            for (int y = 0; y < loadedMap.height && !hasAnimatedObjects; y++) {
+                for (int x = 0; x < loadedMap.width; x++) {
+                    Mir2MapReader.Tile tile = loadedMap.at(x, y);
+                    if (tile != null && tile.animation > 0) {
+                        hasAnimatedObjects = true;
+                        break;
+                    }
+                }
+            }
             status = "地图 " + loadedMap.width + "×" + loadedMap.height + " · MAP " + loadedMap.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
                     + " · objects " + (objects!=null) + " · hum " + (hum!=null);
@@ -357,6 +371,9 @@ public final class Mir2GameView extends View {
         }
         drawUiOverlay(canvas);
         viewport.end(canvas);
+        // Tile/object frame indices are calculated from elapsed 50 ms Delphi ticks.
+        // Keep animated scenes repainting while idle; static scenes remain idle.
+        if (hasAnimatedObjects && !movement.isActive()) postInvalidateDelayed(50L);
     }
 
 
