@@ -30,19 +30,29 @@ public final class Mir2Camera {
         tileHeight = height;
     }
 
-    public PointF worldToLogical(float x, float y) {
+    public float[] worldToLogicalValues(float x, float y) {
         float dx = x - worldX;
         float dy = y - worldY;
-        return new PointF(logicalCenterX + (dx - dy) * tileWidth * 0.5f,
-                logicalCenterY + (dx + dy) * tileHeight * 0.5f);
+        return new float[]{logicalCenterX + (dx - dy) * tileWidth * 0.5f,
+                logicalCenterY + (dx + dy) * tileHeight * 0.5f};
     }
 
-    public PointF logicalToWorld(float logicalX, float logicalY) {
+    public PointF worldToLogical(float x, float y) {
+        float[] p = worldToLogicalValues(x, y);
+        return new PointF(p[0], p[1]);
+    }
+
+    public float[] logicalToWorldValues(float logicalX, float logicalY) {
         float sx = (logicalX - logicalCenterX) / (tileWidth * 0.5f);
         float sy = (logicalY - logicalCenterY) / (tileHeight * 0.5f);
         float dx = (sx + sy) * 0.5f;
         float dy = (sy - sx) * 0.5f;
-        return new PointF(worldX + dx, worldY + dy);
+        return new float[]{worldX + dx, worldY + dy};
+    }
+
+    public PointF logicalToWorld(float logicalX, float logicalY) {
+        float[] p = logicalToWorldValues(logicalX, logicalY);
+        return new PointF(p[0], p[1]);
     }
 
     public float worldX() { return worldX; }
