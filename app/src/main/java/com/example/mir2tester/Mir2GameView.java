@@ -30,7 +30,8 @@ public final class Mir2GameView extends View {
     private int facing = 4;
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
-    private float scale = 1f;\n    private final Mir2Viewport viewport = new Mir2Viewport();\n    private final Mir2Camera camera = new Mir2Camera();
+    private float scale = 1f;
+    private final Mir2Viewport viewport = new Mir2Viewport();\n    private final Mir2Camera camera = new Mir2Camera();
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit) {
         this(context, root, onExit, "", 0);
@@ -357,7 +358,7 @@ public final class Mir2GameView extends View {
             String[] jobs={"战士","法师","道士"};
             canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30f,paint);
         }
-        paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
+        paint.setColor(0xFFE8D2A0);paint.setTextSize(16f);
         canvas.drawText("返回",Mir2Viewport.LOGICAL_WIDTH-72f,42f,paint);
         viewport.end(canvas);
     }
