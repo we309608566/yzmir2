@@ -281,8 +281,11 @@ public final class Mir2GameView extends View {
         Bitmap bitmap=texture(target,"objects"+suffix,image);
         if(bitmap==null)return;
         boolean cellSized=bitmap.getWidth()==48 && bitmap.getHeight()==32;
-        if(!tile.blend && cellSized!=cellTilePass)return;
-        if(tile.blend && cellTilePass)return;
+        // Delphi's first front pass paints every 48x32 frame, including blend
+        // frames. Its second pass paints tall non-blend objects and then the
+        // special GetObjsEx blend pass, so blend tiles may be drawn twice.
+        if(cellTilePass && !cellSized)return;
+        if(!cellTilePass && !tile.blend && cellSized)return;
 
         float x=left, y=Mir2FramePlacement.bottomAlignedTileY(top,32f,bitmap.getHeight(),scale);
         if(tile.blend) {
