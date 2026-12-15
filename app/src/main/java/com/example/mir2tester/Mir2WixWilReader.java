@@ -22,12 +22,14 @@ public final class Mir2WixWilReader {
     private final int wilLength;
     private final int[] offsets;
     private final byte[] palette;
+    private final int recordHeaderSize;
 
-    private Mir2WixWilReader(ByteBuffer wil, int[] offsets, byte[] palette) {
+    private Mir2WixWilReader(ByteBuffer wil, int[] offsets, byte[] palette, int recordHeaderSize) {
         this.wil=wil.asReadOnlyBuffer();
         this.wilLength=wil.limit();
         this.offsets=offsets;
         this.palette=palette;
+        this.recordHeaderSize=recordHeaderSize;
     }
 
     /** In-memory overload used by small fixtures and unit tests. */
@@ -78,7 +80,7 @@ public final class Mir2WixWilReader {
         // from this WIL file (not a process-wide palette shared by all libraries).
         int paletteOffset=versioned?60:56;
         byte[] filePalette=readPalette(wil,paletteOffset,rgbaPalette);
-        return new Mir2WixWilReader(wil,offsets,filePalette);
+        return new Mir2WixWilReader(wil,offsets,filePalette,versioned?12:8);
     }
 
 
@@ -122,7 +124,7 @@ public final class Mir2WixWilReader {
         if(w>4096 || h>4096) throw new IOException("Unreasonable WIL image dimensions "+w+"x"+h);
         // Delphi TWMImageInfo is 12 bytes in VerFlag libraries and 8 bytes in
         // legacy libraries: the former also stores the four-byte bits pointer.
-        int recordHeaderSize=versionedRecordHeaderSize();
+        int recordHeaderSize=this.recordHeaderSize;
         if(off>wilLength-recordHeaderSize) throw new IOException("Truncated WIL image header at index "+index);
         int next=nextOffset(index,off);
         long span=(long)next-off;
