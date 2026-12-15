@@ -339,7 +339,7 @@ public final class Mir2GameView extends View {
             // The camera is applied only to map-space passes; overlay controls below
             // remain in the fixed 640x480 logical canvas.
             Mir2VisibleBounds.Bounds visible=Mir2VisibleBounds.calculate(
-                    camera, map.width, map.height, 2, 8);
+                    camera, map.width, map.height, 2, 2, 8);
             int left=visible.left, right=visible.right;
             int top=visible.top, bottom=visible.bottom;
             drawGroundPass(canvas,left,right,top,bottom);
