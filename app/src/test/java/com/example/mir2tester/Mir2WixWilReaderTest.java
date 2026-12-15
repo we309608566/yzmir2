@@ -100,7 +100,7 @@ public class Mir2WixWilReaderTest {
     }
 
     @Test public void usesThePaletteEmbeddedInEachWilLibrary() throws Exception {
-        byte[] data={0,7,0,7};
+        byte[] data={7,7,7,7};
         byte[] bytes=wil(2,2,data);
         writeWilPalette(bytes,56,palette(true));
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),bytes,palette(false));
