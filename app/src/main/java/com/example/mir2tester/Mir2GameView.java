@@ -27,6 +27,7 @@ public final class Mir2GameView extends View {
     private boolean joystickHeld;
     private boolean runMode = true;
     private long lastFrame;
+    private long sceneAnimationEpoch;
     private int facing = 4;
     private long movementActionStartedAt;
     private int lastMovementAction = -1;
@@ -89,6 +90,8 @@ public final class Mir2GameView extends View {
             status = "地图 " + loadedMap.width + "×" + loadedMap.height + " · MAP " + loadedMap.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
                     + " · objects " + (objects!=null) + " · hum " + (hum!=null);
+            // Delphi m_nAniCount starts at zero when the scene is initialized.
+            sceneAnimationEpoch=SystemClock.uptimeMillis();
             // Publish the completed scene only after map data and its libraries are ready.
             map = loadedMap;
         } catch (Exception e) {
@@ -268,7 +271,7 @@ public final class Mir2GameView extends View {
         String suffix=objectLibrary==0?"":String.valueOf(objectLibrary);
         int image=tile.object;
         if(tile.animation>0) {
-            long aniTick=now/50L; // Delphi m_nAniCount advances every 50 ms.
+            long aniTick=Math.max(0L,now-sceneAnimationEpoch)/50L; // Delphi m_nAniCount starts at scene load and advances every 50 ms.
             int cycle=tile.animation*(1+tile.animationTick);
             image+=(int)((aniTick%cycle)/(1+tile.animationTick));
         }
