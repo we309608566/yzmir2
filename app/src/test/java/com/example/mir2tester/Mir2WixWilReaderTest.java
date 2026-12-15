@@ -62,7 +62,7 @@ public class Mir2WixWilReaderTest {
     }
 
     private static byte[] versionedWil(int width,int height,byte[] data) {
-        byte[] bytes=new byte[VERSIONED_DATA_OFFSET+8+data.length];
+        byte[] bytes=new byte[VERSIONED_DATA_OFFSET+12+data.length];
         ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(56,1);
         writeWilPalette(bytes,60,palette(false));
@@ -70,7 +70,8 @@ public class Mir2WixWilReaderTest {
         b.putShort(VERSIONED_DATA_OFFSET+2,(short)height);
         b.putShort(VERSIONED_DATA_OFFSET+4,(short)-5);
         b.putShort(VERSIONED_DATA_OFFSET+6,(short)9);
-        System.arraycopy(data,0,bytes,VERSIONED_DATA_OFFSET+8,data.length);
+        b.putInt(VERSIONED_DATA_OFFSET+8,0x12345678); // stored bits pointer in Delphi's 12-byte record
+        System.arraycopy(data,0,bytes,VERSIONED_DATA_OFFSET+12,data.length);
         return bytes;
     }
 
@@ -81,9 +82,11 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(1,r.imageCount());
         Assert.assertEquals(3,im.width);
         Assert.assertEquals(2,im.height);
+        Assert.assertEquals(12,im.recordHeaderSize);
         Assert.assertEquals(-2,im.px);
         Assert.assertEquals(7,im.py);
         Assert.assertEquals(8,im.bits);
+        Assert.assertEquals(8,im.recordHeaderSize);
     }
 
     @Test public void readsVersionedWixAndWilHeaders() throws Exception {
