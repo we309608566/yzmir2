@@ -256,16 +256,29 @@ public final class Mir2GameView extends View {
     }
 
     /** Object-layer animation and additive blend placement mirror frontend/map/MapActor.mjs. */
-    private void drawObjectLayer(Canvas c, Mir2MapReader.Tile tile, int gx, int gy, float left, float top, long now) {
+    /** Front-object drawing follows Delphi's two passes and WIL frame placement rules. */
+    private void drawObjectLayer(Canvas c, Mir2MapReader.Tile tile, int gx, int gy,
+                                 float left, float top, long now, boolean cellTilePass) {
         if(tile.object<0)return;
         Mir2WixWilReader target=library(objects,"objects",tile.objectFile);
         String suffix=tile.objectFile==0?"":String.valueOf(tile.objectFile);
         int image=tile.object;
-        if(tile.animation>0) image+=(int)((now/200L)%tile.animation);
+        if(tile.animation>0) {
+            long aniTick=now/50L; // Delphi m_nAniCount advances every 50 ms.
+            int cycle=tile.animation*(1+tile.animationTick);
+            image+=(int)((aniTick%cycle)/(1+tile.animationTick));
+        }
+        if((tile.doorOffset&0x80)!=0 && (tile.doorIndex&0x7f)>0)
+            image+=(tile.doorOffset&0x7f);
+
         Bitmap bitmap=texture(target,"objects"+suffix,image);
         if(bitmap==null)return;
+        boolean cellSized=bitmap.getWidth()==48 && bitmap.getHeight()==32;
+        if(!tile.blend && cellSized!=cellTilePass)return;
+        if(tile.blend && cellTilePass)return;
+
         float x=left, y=Mir2FramePlacement.bottomAlignedTileY(top,32f,bitmap.getHeight(),scale);
-        if(tile.animation>0 && tile.blend) {
+        if(tile.blend) {
             try {
                 Mir2WixWilReader.Image info=target.imageInfo(image);
                 if(info!=null){
@@ -330,8 +343,9 @@ public final class Mir2GameView extends View {
             int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
             int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
             drawGroundPass(canvas,left,right,top,bottom);
-            // Middle-layer walls/decor and objects are interleaved with the actor
-            // by the original Delphi map-Y row painter.
+            drawDecorPass(canvas,left,right,top,bottom);
+            // Delphi draws 48x32 front tiles before row-sorted tall objects.
+            drawBaseObjectPass(canvas,left,right,top,bottom,now);
             drawObjectActorPass(canvas,left,right,top,bottom,now);
         }
         drawUiOverlay(canvas);
@@ -355,15 +369,35 @@ public final class Mir2GameView extends View {
         canvas.drawText("返回",Mir2Viewport.LOGICAL_WIDTH-72f,42f,paint);
     }
 
+    /** Delphi DrawTileMap places 2x2 ground images only at even map coordinates. */
     private void drawGroundPass(Canvas canvas,int left,int right,int top,int bottom) {
         for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+            if((x&1)!=0 || (y&1)!=0) continue;
             Mir2MapReader.Tile tile=map.at(x,y);
             PointF p=camera.worldToLogical(x,y);
             drawLayer(canvas,tiles,"tiles",x,y,tile.back,tile.backFile,p.x,p.y,false);
         }
     }
 
-    /** Paint rows in original Delphi map-Y order, interleaving the player with tall walls. */
+    /** Delphi DrawTileMap paints the complete middle layer before front objects and actors. */
+    private void drawDecorPass(Canvas canvas,int left,int right,int top,int bottom) {
+        for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+            Mir2MapReader.Tile tile=map.at(x,y);
+            PointF p=camera.worldToLogical(x,y);
+            drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,false);
+        }
+    }
+
+    /** First front-object pass: ordinary 48x32 tiles precede tall objects. */
+    private void drawBaseObjectPass(Canvas canvas,int left,int right,int top,int bottom,long now) {
+        for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
+            Mir2MapReader.Tile tile=map.at(x,y);
+            PointF p=camera.worldToLogical(x,y);
+            drawObjectLayer(canvas,tile,x,y,p.x,p.y,now,true);
+        }
+    }
+
+    /** Paint tall front objects in map-Y order, interleaving the player. */
     private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,long now) {
         boolean playerDrawn=false;
         for(int y=top;y<=bottom;y++) {
@@ -376,9 +410,8 @@ public final class Mir2GameView extends View {
             for(int x=left;x<=right;x++) {
                 Mir2MapReader.Tile tile=map.at(x,y);
                 PointF p=camera.worldToLogical(x,y);
-                // Normal middle-layer sprites are bottom-aligned to the 48x32 cell.
-                drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,true);
-                drawObjectLayer(canvas,tile,x,y,p.x,p.y,now);
+                // Tall/non-cell front objects are interleaved with the actor by map row.
+                drawObjectLayer(canvas,tile,x,y,p.x,p.y,now,false);
             }
         }
         if(!playerDrawn) drawPlayer(canvas,now);
