@@ -216,13 +216,34 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         setContentView(frame)
     }
 
+    /** Load a previously persisted local character from the launcher entry. */
     private fun showSaveLoadOptions() {
+        if (account.isBlank()) account = "player"
         val saved = loadLocalCharacters()
-        val labels = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }
-            .map { it.optString("name") + " · " + arrayOf("战士", "法师", "道士").getOrElse(it.optInt("job")) { "战士" } }
-        AlertDialog.Builder(this).setTitle("本地角色存档")
-            .setMessage(if (labels.isEmpty()) "当前账号没有已保存的角色。" else labels.joinToString("\\n"))
-            .setPositiveButton("返回", null)
+        val entries = (0 until saved.length()).mapNotNull { index ->
+            saved.optJSONObject(index)?.let { index to it }
+        }
+        if (entries.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("本地存档")
+                .setMessage("账号 $account 暂无角色存档。请先进入单机游戏创建角色；角色创建后会自动保存到本机。")
+                .setPositiveButton("返回", null).show()
+            return
+        }
+        val labels = entries.map { (_, character) ->
+            character.optString("name") + " · " +
+                arrayOf("战士", "法师", "道士").getOrElse(character.optInt("job")) { "战士" }
+        }
+        AlertDialog.Builder(this).setTitle("选择本地存档角色")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val character = entries[which].second
+                val name = character.optString("name")
+                val job = character.optInt("job", 0)
+                if (name.isNotBlank()) {
+                    selectedName = name
+                    playStoneGateAnimation(name, job)
+                }
+            }
+            .setNegativeButton("返回", null)
             .show()
     }
 
