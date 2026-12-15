@@ -338,10 +338,10 @@ public final class Mir2GameView extends View {
             // Four explicit scene passes: Ground -> Decor -> Object/Actor -> UI.
             // The camera is applied only to map-space passes; overlay controls below
             // remain in the fixed 640x480 logical canvas.
-            int radiusX=(int)Math.ceil(Mir2Viewport.LOGICAL_WIDTH/48f)+3;
-            int radiusY=(int)Math.ceil(Mir2Viewport.LOGICAL_HEIGHT/32f)+4;
-            int left=Math.max(0,(int)playerX-radiusX), right=Math.min(map.width-1,(int)playerX+radiusX);
-            int top=Math.max(0,(int)playerY-radiusY), bottom=Math.min(map.height-1,(int)playerY+radiusY);
+            Mir2VisibleBounds.Bounds visible=Mir2VisibleBounds.calculate(
+                    camera, map.width, map.height, 2, 8);
+            int left=visible.left, right=visible.right;
+            int top=visible.top, bottom=visible.bottom;
             drawGroundPass(canvas,left,right,top,bottom);
             drawDecorPass(canvas,left,right,top,bottom);
             // Delphi draws 48x32 front tiles before row-sorted tall objects.
