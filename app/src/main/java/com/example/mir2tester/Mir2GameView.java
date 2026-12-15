@@ -349,13 +349,13 @@ public final class Mir2GameView extends View {
         }
         drawJoystick(canvas);
         drawRunToggle(canvas);
-        paint.setColor(Color.WHITE);paint.setTextSize(14*getResources().getDisplayMetrics().density);paint.setStyle(Paint.Style.FILL);
-        canvas.drawText(status,16,getHeight()-16,paint);
+        paint.setColor(Color.WHITE);paint.setTextSize(14f);paint.setStyle(Paint.Style.FILL);
+        canvas.drawText(status,16,Mir2Viewport.LOGICAL_HEIGHT-16f,paint);
         if(!characterName.isEmpty()) {
             paint.setColor(0xFFFFE2A3);
-            paint.setTextSize(16*getResources().getDisplayMetrics().density);
+            paint.setTextSize(16f);
             String[] jobs={"战士","法师","道士"};
-            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30*getResources().getDisplayMetrics().density,paint);
+            canvas.drawText(characterName+"  ·  "+jobs[characterJob],16,30f,paint);
         }
         paint.setColor(0xFFE8D2A0);paint.setTextSize(16*getResources().getDisplayMetrics().density);
         canvas.drawText("返回",Mir2Viewport.LOGICAL_WIDTH-72f,42f,paint);
