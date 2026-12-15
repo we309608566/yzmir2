@@ -25,8 +25,8 @@ public final class Mir2UiAnchors {
     /** Small touch tolerance around the visible button, without moving its anchor. */
     public static RectF runToggleHitBounds() {
         RectF bounds = runToggleBounds();
-        bounds.inset(-8f, -8f);
-        return bounds;
+        return new RectF(bounds.left - 8f, bounds.top - 8f,
+                bounds.right + 8f, bounds.bottom + 8f);
     }
 
     public static RectF backHitBounds() {
