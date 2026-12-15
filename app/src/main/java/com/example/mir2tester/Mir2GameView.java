@@ -359,14 +359,6 @@ public final class Mir2GameView extends View {
         }
     }
 
-    private void drawDecorPass(Canvas canvas,int left,int right,int top,int bottom) {
-        for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
-            Mir2MapReader.Tile tile=map.at(x,y);
-            PointF p=camera.worldToLogical(x,y);
-            drawLayer(canvas,smtiles,"smtiles",x,y,tile.middle,tile.middleFile,p.x,p.y,false);
-        }
-    }
-
     /** Isometric Y depth is x+y; paint middle walls, objects and actor in one sorted pass. */
     private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,
                                      float cx,float cy,float tw,float th,long now) {
