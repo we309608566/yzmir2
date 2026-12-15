@@ -6,16 +6,18 @@ import org.junit.Test
 
 class Mir2UiAnchorsTest {
     @Test fun runToggleHitAreaContainsVisibleBoundsAndSharesItsAnchor() {
-        val visible = Mir2UiAnchors.runToggleBounds()
-        val hit = Mir2UiAnchors.runToggleHitBounds()
-        assertEquals(116f, visible.right - visible.left, 0.0001f)
-        assertEquals(54f, visible.bottom - visible.top, 0.0001f)
-        assertTrue(hit.left < visible.left)
-        assertTrue(hit.top < visible.top)
-        assertTrue(hit.right > visible.right)
-        assertTrue(hit.bottom > visible.bottom)
-        assertEquals(504f, visible.left, 0.0001f)
-        assertEquals(334f, visible.top, 0.0001f)
+        // Test primitive geometry, not android.graphics.RectF: the latter is
+        // supplied by the Android mockable jar and is not a reliable JVM value type.
+        val visible = Mir2UiAnchors.runToggleBoundsValues()
+        val hit = Mir2UiAnchors.runToggleHitBoundsValues()
+        assertEquals(116f, visible[2] - visible[0], 0.0001f)
+        assertEquals(54f, visible[3] - visible[1], 0.0001f)
+        assertTrue(hit[0] < visible[0])
+        assertTrue(hit[1] < visible[1])
+        assertTrue(hit[2] > visible[2])
+        assertTrue(hit[3] > visible[3])
+        assertEquals(504f, visible[0], 0.0001f)
+        assertEquals(334f, visible[1], 0.0001f)
     }
 
     @Test fun joystickUsesOneLogicalCenterForVisualAndHitRegions() {
