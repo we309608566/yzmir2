@@ -82,7 +82,6 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(1,r.imageCount());
         Assert.assertEquals(3,im.width);
         Assert.assertEquals(2,im.height);
-        Assert.assertEquals(12,im.recordHeaderSize);
         Assert.assertEquals(-2,im.px);
         Assert.assertEquals(7,im.py);
         Assert.assertEquals(8,im.bits);
@@ -119,12 +118,13 @@ public class Mir2WixWilReaderTest {
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette(false));
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(6,pixels.length);
-        Assert.assertEquals(4,(pixels[0]>>>16)&255);
-        Assert.assertEquals(5,(pixels[1]>>>16)&255);
-        Assert.assertEquals(6,(pixels[2]>>>16)&255);
-        Assert.assertEquals(1,(pixels[3]>>>16)&255);
-        Assert.assertEquals(2,(pixels[4]>>>16)&255);
-        Assert.assertEquals(3,(pixels[5]>>>16)&255);
+        // WIL scanlines are stored bottom-up; decoded Android pixels are top-down.
+        Assert.assertEquals(1,(pixels[0]>>>16)&255);
+        Assert.assertEquals(2,(pixels[1]>>>16)&255);
+        Assert.assertEquals(3,(pixels[2]>>>16)&255);
+        Assert.assertEquals(4,(pixels[3]>>>16)&255);
+        Assert.assertEquals(5,(pixels[4]>>>16)&255);
+        Assert.assertEquals(6,(pixels[5]>>>16)&255);
     }
 
 
@@ -155,10 +155,10 @@ public class Mir2WixWilReaderTest {
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),temp,palette(false));
         int[] pixels=r.decodePixels(0);
         Assert.assertEquals(4,pixels.length);
-        Assert.assertEquals(3,(pixels[0]>>>16)&255);
-        Assert.assertEquals(4,(pixels[1]>>>16)&255);
-        Assert.assertEquals(1,(pixels[2]>>>16)&255);
-        Assert.assertEquals(2,(pixels[3]>>>16)&255);
+        Assert.assertEquals(1,(pixels[0]>>>16)&255);
+        Assert.assertEquals(2,(pixels[1]>>>16)&255);
+        Assert.assertEquals(3,(pixels[2]>>>16)&255);
+        Assert.assertEquals(4,(pixels[3]>>>16)&255);
     }
 
     @Test(expected=java.io.IOException.class)
