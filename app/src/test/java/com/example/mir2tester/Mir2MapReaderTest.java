@@ -38,6 +38,34 @@ public class Mir2MapReaderTest {
         assertEquals(256,t.backFile);
         assertEquals(129,t.middleFile);
     }
+
+    @Test public void middleLayerHighBitDoesNotBlockWalking() throws Exception {
+        byte[] data=fixture(12);
+        ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        b.putShort(56,(short)0x0003); // front layer clear
+        b.putShort(54,(short)0x8002); // middle layer flagged
+        Mir2MapReader.Tile tile=Mir2MapReader.decode(data).at(0,0);
+        assertTrue(tile.canStand);
+        assertFalse(tile.highWall);
+    }
+    @Test public void closedDoorBlocksUntilDoorOpenBitIsSet() throws Exception {
+        byte[] data=fixture(12);
+        ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        b.putShort(56,(short)0x0003); // front layer clear
+        data[58]=(byte)0x80; // door exists
+        data[59]=0; // closed
+        assertFalse(Mir2MapReader.decode(data).at(0,0).canStand);
+        data[59]=(byte)0x80; // opened
+        assertTrue(Mir2MapReader.decode(data).at(0,0).canStand);
+    }
+    @Test public void backLayerHighBitBlocksWalking() throws Exception {
+        byte[] data=fixture(12);
+        ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        b.putShort(52,(short)0x8001);
+        b.putShort(56,(short)0x0003);
+        assertFalse(Mir2MapReader.decode(data).at(0,0).canStand);
+    }
+
     @Test public void rejectsTruncatedMap() {
         try { Mir2MapReader.decode(new byte[51]); fail("expected IOException"); }
         catch(java.io.IOException expected) { assertTrue(expected.getMessage().contains("52")); }
