@@ -391,7 +391,7 @@ public final class Mir2GameView extends View {
         paint.setStyle(Paint.Style.FILL);paint.setColor(0x55333333);c.drawCircle(bx,by,radius,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xAAE8D2A0);c.drawCircle(bx,by,radius,paint);
         float kx=joystickHeld?joyX:bx, ky=joystickHeld?joyY:by;
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22*getResources().getDisplayMetrics().density,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(0xBBE8D2A0);c.drawCircle(kx,ky,22f,paint);
         paint.setStyle(Paint.Style.FILL);
     }
     /** Explicit walk/run mode control; joystick magnitude changes direction only. */
@@ -414,8 +414,8 @@ public final class Mir2GameView extends View {
         paint.setTextAlign(Paint.Align.LEFT);
     }
 
-    private void updateJoystickVector(float dx, float dy, float density) {
-        movement.setVector(dx,dy,58*density);
+    private void updateJoystickVector(float dx, float dy) {
+        movement.setVector(dx,dy,58f);
         // Share the same inverse isometric projection as continuous movement.
         if(movement.isActive()) facing=movement.direction();
     }
@@ -439,7 +439,7 @@ public final class Mir2GameView extends View {
             float hitRadius=92f;
             if(dx*dx+dy*dy>hitRadius*hitRadius) return false;
             joyBaseX=baseX;joyBaseY=baseY;joystickHeld=true;joyX=logicalX;joyY=logicalY;
-            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY,density);
+            updateJoystickVector(joyX-joyBaseX,joyY-joyBaseY);
             invalidate();return true;
         }
         if(e.getAction()==MotionEvent.ACTION_MOVE && joystickHeld) {
