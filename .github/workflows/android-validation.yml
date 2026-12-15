@@ -35,7 +35,20 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Run unit tests and compile source only
+      - name: Run unit tests with transient Maven Central retry
+        shell: bash
         run: |
-          gradle --no-daemon testDebugUnitTest
-          gradle --no-daemon compileDebugKotlin compileDebugJavaWithJavac
+          for attempt in 1 2 3 4 5; do
+            if gradle --no-daemon testDebugUnitTest; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "Unit tests failed after 5 attempts."
+              exit 1
+            fi
+            echo "Dependency resolution/test attempt $attempt failed; retrying after 20 seconds."
+            sleep 20
+          done
+
+      - name: Compile Kotlin and Java source only
+        run: gradle --no-daemon compileDebugKotlin compileDebugJavaWithJavac
