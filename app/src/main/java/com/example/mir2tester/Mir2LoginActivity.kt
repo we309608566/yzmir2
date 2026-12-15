@@ -551,7 +551,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     setOnTouchListener { v, e ->
                         when (e.action) {
                             android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.7f
-                            android.view.MotionEvent.ACTION_UP -> { v.alpha = 1f; finish(); return@setOnTouchListener true }
+                            android.view.MotionEvent.ACTION_UP -> {
+                                v.alpha = 1f
+                                val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
+                                if (inside) finish()
+                                return@setOnTouchListener true
+                            }
                             android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
                         }
                         true
