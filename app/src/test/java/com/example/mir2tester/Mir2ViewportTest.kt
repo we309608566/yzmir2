@@ -18,6 +18,9 @@ class Mir2ViewportTest {
         assertEquals(291f, logicalY, 0.0001f)
         assertFalse(viewport.containsPhysical(100f, 540f))
         assertTrue(viewport.containsPhysical(960f, 540f))
+        assertTrue(viewport.containsPhysical(viewport.logicalToPhysicalX(639.999f), 540f))
+        assertFalse(viewport.containsPhysical(viewport.logicalToPhysicalX(640f), 540f))
+        assertFalse(viewport.containsPhysical(960f, viewport.logicalToPhysicalY(480f)))
     }
 
     @Test fun fourByThreeFillsViewportWithoutLetterbox() {
