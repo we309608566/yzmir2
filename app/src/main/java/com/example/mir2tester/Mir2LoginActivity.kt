@@ -154,7 +154,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
 
-    /** First native entry screen: three choices; only single-player proceeds to account login. */
+    /** Native four-entry launcher; single-player enters the local mock flow. */
     private fun showMainMenu() {
         val density = resources.displayMetrics.density
         fun d(v: Int) = (v * density).toInt()
@@ -266,7 +266,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Offline single-player must not connect to the loopback multiplayer server. */
     private fun showLocalCharacterSelection() {
-        base("创建单机角色", "本地角色 · 无需账号与服务器")
+        base("创建单机角色", "本地角色 · 无需真实服务器")
         val name = edit("角色名称")
         root.addView(name, LinearLayout.LayoutParams(-1, dp(48)).apply {
             leftMargin = dp(110); rightMargin = dp(110); bottomMargin = dp(14)
@@ -281,12 +281,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         root.addView(back, LinearLayout.LayoutParams(dp(220), dp(44)).apply {
             topMargin = dp(8)
         })
-        status.text = "选择职业并输入角色名称"
+        status.text = "本地账号：$account · 选择职业并输入角色名称"
         enter.setOnClickListener {
             val characterName = name.text.toString().trim().ifBlank { "无名勇士" }
             playStoneGateAnimation(characterName, job.selectedItemPosition)
         }
-        back.setOnClickListener { showMainMenu() }
+        back.setOnClickListener { showLocalServerSelection() }
     }
 
     /** Play the original ten ChrSel gate frames before entering the local map. */
