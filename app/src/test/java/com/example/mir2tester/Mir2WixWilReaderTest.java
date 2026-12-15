@@ -9,12 +9,22 @@ import org.junit.Test;
 
 public class Mir2WixWilReaderTest {
     private static final int DATA_OFFSET=1080;
+    private static final int VERSIONED_DATA_OFFSET=1084;
 
     private static byte[] wix(int offset) {
         byte[] bytes=new byte[52];
         ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(44,1);
         b.putInt(48,offset);
+        return bytes;
+    }
+
+    private static byte[] versionedWix(int offset) {
+        byte[] bytes=new byte[56];
+        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(44,1);
+        b.putInt(48,1); // TWMIndexHeader.VerFlag
+        b.putInt(52,offset);
         return bytes;
     }
 
@@ -37,6 +47,18 @@ public class Mir2WixWilReaderTest {
         return bytes;
     }
 
+    private static byte[] versionedWil(int width,int height,byte[] data) {
+        byte[] bytes=new byte[VERSIONED_DATA_OFFSET+8+data.length];
+        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(56,1); // TWMImageHeader.VerFlag; palette is 4 bytes later than legacy.
+        b.putShort(VERSIONED_DATA_OFFSET,(short)width);
+        b.putShort(VERSIONED_DATA_OFFSET+2,(short)height);
+        b.putShort(VERSIONED_DATA_OFFSET+4,(short)-5);
+        b.putShort(VERSIONED_DATA_OFFSET+6,(short)9);
+        System.arraycopy(data,0,bytes,VERSIONED_DATA_OFFSET+8,data.length);
+        return bytes;
+    }
+
     @Test public void readsWixCountAndImageAnchors() throws Exception {
         byte[] data={1,2,3,4,5,6};
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette());
@@ -49,8 +71,20 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(8,im.bits);
     }
 
+    @Test public void readsVersionedWixAndWilHeaders() throws Exception {
+        byte[] data={11,12,13,14};
+        Mir2WixWilReader r=Mir2WixWilReader.open(
+                versionedWix(VERSIONED_DATA_OFFSET),
+                versionedWil(2,2,data),palette());
+        Mir2WixWilReader.Image im=r.imageInfo(0);
+        Assert.assertEquals(1,r.imageCount());
+        Assert.assertEquals(-5,im.px);
+        Assert.assertEquals(9,im.py);
+        Assert.assertEquals(2,im.width);
+        Assert.assertEquals(2,im.height);
+    }
+
     @Test public void decodesEightBitPaletteAndBottomUpRows() throws Exception {
-        // 3 pixels + 1 leading pad byte per row. Source order is bottom row then top row.
         byte[] data={99,1,2,3,99,4,5,6};
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette());
         int[] pixels=r.decodePixels(0);
@@ -64,13 +98,12 @@ public class Mir2WixWilReaderTest {
     }
 
     @Test public void decodesSixteenBitRgb565AndBlackTransparency() throws Exception {
-        // 1x2 pixels, stored bottom-up: red then green.
         byte[] data={0x00,(byte)0xf8,(byte)0xe0,0x07};
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(1,2,data),palette());
         Assert.assertEquals(16,r.imageInfo(0).bits);
         int[] pixels=r.decodePixels(0);
-        Assert.assertEquals(0xff00fc00,pixels[0]); // green is placed on the top output row
-        Assert.assertEquals(0xfff80000,pixels[1]); // red is placed on the bottom output row
+        Assert.assertEquals(0xff00fc00,pixels[0]);
+        Assert.assertEquals(0xfff80000,pixels[1]);
     }
 
     @Test public void decodesFromMemoryMappedWILFile() throws Exception {
@@ -98,5 +131,14 @@ public class Mir2WixWilReaderTest {
         byte[] broken=new byte[48];
         ByteBuffer.wrap(broken).order(ByteOrder.LITTLE_ENDIAN).putInt(44,1);
         Mir2WixWilReader.open(broken,wil(2,2,new byte[]{1,2,3,4}),palette());
+    }
+
+    @Test(expected=java.io.IOException.class)
+    public void rejectsTruncatedVersionedWixIndexArray() throws Exception {
+        byte[] broken=new byte[52];
+        ByteBuffer b=ByteBuffer.wrap(broken).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(44,1);
+        b.putInt(48,1);
+        Mir2WixWilReader.open(broken,versionedWil(2,2,new byte[]{1,2,3,4}),palette());
     }
 }
