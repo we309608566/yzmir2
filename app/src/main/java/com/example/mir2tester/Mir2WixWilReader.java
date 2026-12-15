@@ -60,11 +60,15 @@ public final class Mir2WixWilReader {
         // when VerFlag is present. The palette follows that header, so image
         // records begin at 1080 (legacy) or 1084 (versioned).
         ByteBuffer wilHeader=wil.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN);
-        boolean versioned=wil.limit()>=60 && wilHeader.getInt(56)!=0;
+        ByteBuffer b=ByteBuffer.wrap(wix).order(ByteOrder.LITTLE_ENDIAN);
+        // In legacy files byte 56 begins palette entry zero, not VerFlag.
+        // Require the WIL and WIX version markers to agree; this avoids treating
+        // a non-black first palette entry as a versioned header.
+        int wilVersion=wil.limit()>=60?wilHeader.getInt(56):0;
+        int wixVersion=wix.length>=52?b.getInt(48):0;
+        boolean versioned=wilVersion!=0 && wilVersion==wixVersion;
         int imageDataStart=versioned?1084:1080;
         int wixTableStart=versioned?52:48; // TWMIndexHeader: optional VerFlag adds four bytes.
-
-        ByteBuffer b=ByteBuffer.wrap(wix).order(ByteOrder.LITTLE_ENDIAN);
         long count=b.getInt(44)&0xffffffffL;
         if (count>1_000_000L || (long)wixTableStart+count*4L>wix.length)
             throw new IOException("Invalid WIX image count "+count+" for "+(versioned?"versioned":"legacy")+" header");
