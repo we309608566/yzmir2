@@ -317,14 +317,12 @@ public final class Mir2GameView extends View {
                 float sy=cy+((x-playerX)+(y-playerY))*16*scale;
                 drawLayer(canvas,tiles,"tiles",x,y,t.back,t.backFile,sx,sy,false);
             }
-            for(int y=top;y<=bottom;y++) for(int x=left;x<=right;x++) {
-                Mir2MapReader.Tile t=map.at(x,y);
-                float sx=cx+((x-playerX)-(y-playerY))*24*scale;
-                float sy=cy+((x-playerX)+(y-playerY))*16*scale;
-                drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
-            }
-            // Isometric depth is x+y. Draw objects in diagonal order and insert
-            // the player at its own depth so foreground walls correctly occlude it.
+            // Middle/wall/decor tiles must not be painted as one global pass:
+            // they participate in the same x+y depth ordering as objects and actors.
+            // Otherwise every wall is forced behind the player and foreground
+            // buildings can never occlude the character correctly.
+            // Isometric depth is x+y. Interleave middle tiles, object tiles and
+            // the player at its own depth so nearer scenery can cover the actor.
             int playerDepth=Math.round(playerX)+Math.round(playerY);
             boolean playerDrawn=false;
             for(int depth=left+top;depth<=right+bottom;depth++) {
@@ -333,6 +331,7 @@ public final class Mir2GameView extends View {
                     Mir2MapReader.Tile t=map.at(x,y);
                     float sx=cx+((x-playerX)-(y-playerY))*24*scale;
                     float sy=cy+((x-playerX)+(y-playerY))*16*scale;
+                    drawLayer(canvas,smtiles,"smtiles",x,y,t.middle,t.middleFile,sx,sy,false);
                     drawObjectLayer(canvas,t,x,y,sx,sy,now);
                 }
                 if(!playerDrawn && depth==playerDepth) {
