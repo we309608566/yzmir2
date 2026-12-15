@@ -454,10 +454,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
-            val panelBitmap = try { uiAssets?.prgUse(160) } catch (_: Exception) { null }
+            // Original ten-anniversary selection stone slab is Prguse2[256];
+            // ui3[0] is the verified alternate slab. Never borrow Prguse login frames.
+            val panelBitmap = try { uiAssets?.prgUse2(256) } catch (_: Exception) {
+                try { uiAssets?.ui3(0) } catch (_: Exception) { null }
+            }
             if (panelBitmap == null) {
                 canvas.addView(TextView(this).apply {
-                    text = "原版选区素材 WMainImages[160] 未加载：${uiAssetError ?: "请检查 Prguse.wil/.wix"}"
+                    text = "原版选区石板未加载：请检查 Prguse2.wil/.wix（索引256）或 ui3.wil/.wix（索引0）。"
                     gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
@@ -472,9 +476,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             // Delphi FState.pas assigns these positions on the 800x600 main form, not relative to the panel bitmap.
             val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
-            val activeServerCount = 1 // 当前 jootm2 服务端只配置一个游戏区
+            val activeServerCount = 1 // 当前本地/测试服务端只配置一个游戏区
             for (i in 0 until activeServerCount) {
-                val bmp = try { uiAssets?.prgUse(161 + i) } catch (_: Exception) { null } ?: continue
+                val bmp = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null } ?: continue
+                val pressedBmp = try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
                 val (x, y) = positions[i]
                 val button = FrameLayout(this)
                 button.addView(ImageView(this).apply {
@@ -487,14 +492,27 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }, FrameLayout.LayoutParams(-1, -1))
                 button.setOnTouchListener { v, e ->
                     when (e.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.68f
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            v.alpha = 1f
+                            if (pressedBmp != null) (v as FrameLayout).let { container ->
+                                (container.getChildAt(0) as? ImageView)?.setImageBitmap(pressedBmp)
+                            }
+                        }
                         android.view.MotionEvent.ACTION_UP -> {
+                            if (bmp != null) (v as FrameLayout).let { container ->
+                                (container.getChildAt(0) as? ImageView)?.setImageBitmap(bmp)
+                            }
                             v.alpha = 1f
                             serverChosen = true
                             connection.send("listCharacters")
                             return@setOnTouchListener true
                         }
-                        android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            if (bmp != null) (v as FrameLayout).let { container ->
+                                (container.getChildAt(0) as? ImageView)?.setImageBitmap(bmp)
+                            }
+                            v.alpha = 1f
+                        }
                     }
                     true
                 }
