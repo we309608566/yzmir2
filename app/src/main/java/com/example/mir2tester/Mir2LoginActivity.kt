@@ -564,84 +564,100 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
     }
 
-    /** Original Delphi login composition: ChrSel[22] + Prguse[60,61,62,53,64]. */
+    /** Original Delphi login composition on a centered 800x600 logical UI canvas. */
     private fun showLogin() {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.BLACK)
-        }
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val assets = uiAssets
-        if (assets != null) {
-            try {
-                val bg = assets.chrSel(22)
-                if (bg != null) {
-                    val drawable = BitmapDrawable(resources, bg)
-                    drawable.gravity = Gravity.FILL
-                    root.background = drawable
-                }
-            } catch (_: Exception) { }
-        }
-        val panel = FrameLayout(this)
+        val bg = try { assets?.chrSel(22) } catch (_: Exception) { null }
+        if (bg != null) frame.background = BitmapDrawable(resources, bg).apply { gravity = Gravity.FILL }
+
         val panelBg = try { assets?.prgUse(60) } catch (_: Exception) { null }
-        if (panelBg != null) panel.background = BitmapDrawable(resources, panelBg)
-        val density = resources.displayMetrics.density
-        fun d(v: Int) = (v * density).toInt()
-        username = edit("账号").apply {
-            textSize = 12f
-            setPadding(d(3), 0, d(3), 0)
-            setBackgroundColor(Color.BLACK)
+        val logicalPanelWidth = panelBg?.width ?: 296
+        val logicalPanelHeight = panelBg?.height ?: 254
+
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+
+            val panelX = (800 - logicalPanelWidth) / 2
+            val panelY = (600 - logicalPanelHeight) / 2
+            val panel = FrameLayout(this)
+            if (panelBg != null) {
+                panel.addView(ImageView(this).apply {
+                    setImageBitmap(panelBg); scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(-1, -1))
+            } else {
+                panel.setBackgroundColor(Color.rgb(30, 24, 18))
+            }
+            canvas.addView(panel, FrameLayout.LayoutParams(px(logicalPanelWidth), px(logicalPanelHeight),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX); topMargin = px(panelY)
+            })
+
+            username = edit("账号").apply {
+                textSize = 12f
+                setPadding(px(3), 0, px(3), 0)
+                setBackgroundColor(Color.BLACK)
+            }
+            password = edit("密码").apply {
+                textSize = 12f
+                setPadding(px(3), 0, px(3), 0)
+                setBackgroundColor(Color.BLACK)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            panel.addView(username, FrameLayout.LayoutParams(px(137), px(18), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(98); topMargin = px(86)
+            })
+            panel.addView(password, FrameLayout.LayoutParams(px(137), px(18), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(98); topMargin = px(118)
+            })
+            username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
+            password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
+
+            addOriginalButton(panel, assets, 62, 171, 165, scale) { submitLogin() }
+            addOriginalButton(panel, assets, 61, 24, 207, scale) { showRegisterDialog() }
+            addOriginalButton(panel, assets, 53, 111, 207, scale) {
+                status.text = "原版改密窗口资源已识别，改密协议尚未由服务端开放"
+            }
+            addOriginalButton(panel, assets, 64, 252, 28, scale) { finish() }
+
+            serverAddress = edit("服务器地址，例如 http://192.168.1.10:8080").apply {
+                textSize = 12f
+                setSingleLine(true)
+                setText(serverUrl)
+                setPadding(px(8), 0, px(8), 0)
+            }
+            canvas.addView(serverAddress, FrameLayout.LayoutParams(px(360), px(34),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(220); topMargin = px(panelY + logicalPanelHeight + 10)
+            })
+            status = TextView(this).apply {
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}"
+                    else "原版登录素材已加载：${assets.sourceSummary()}\n请确认服务器地址后登录或注册"
+            }
+            canvas.addView(status, FrameLayout.LayoutParams(px(760), px(42),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(20); topMargin = px(panelY + logicalPanelHeight + 48)
+            })
         }
-        password = edit("密码").apply {
-            textSize = 12f
-            setPadding(d(3), 0, d(3), 0)
-            setBackgroundColor(Color.BLACK)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        panel.addView(username, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(98); topMargin = d(86)
-        })
-        panel.addView(password, FrameLayout.LayoutParams(d(137), d(18), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(98); topMargin = d(118)
-        })
-        username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
-        password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
-        addOriginalButton(panel, assets, 62, 171, 165) { submitLogin() }
-        addOriginalButton(panel, assets, 61, 24, 207) { showRegisterDialog() }
-        addOriginalButton(panel, assets, 53, 111, 207) {
-            status.text = "原版改密窗口资源已识别，改密协议尚未由服务端开放"
-        }
-        addOriginalButton(panel, assets, 64, 252, 28) { finish() }
-        root.addView(panel, LinearLayout.LayoutParams(d(296), d(254)))
-        serverAddress = edit("服务器地址，例如 http://192.168.1.10:8080").apply {
-            textSize = 12f
-            setSingleLine(true)
-            setText(serverUrl)
-            setPadding(d(8), 0, d(8), 0)
-        }
-        root.addView(serverAddress, LinearLayout.LayoutParams(d(296), d(38)).apply {
-            topMargin = d(8)
-        })
-        status = TextView(this).apply {
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}" else "原版登录素材已加载：${assets.sourceSummary()}\n请确认服务器地址后登录或注册"
-        }
-        root.addView(status, LinearLayout.LayoutParams(-1, d(30)))
-        setContentView(root)
+        setContentView(frame)
     }
 
     private fun addOriginalButton(
-        panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int, x: Int, y: Int, action: () -> Unit
+        panel: FrameLayout, assets: Mir2UiAssets?, imageIndex: Int,
+        x: Int, y: Int, scale: Float, action: () -> Unit
     ) {
         val bitmap = try { assets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
-        val density = resources.displayMetrics.density
-        fun d(v: Int) = (v * density).toInt()
+        fun px(v: Int) = (v * scale).toInt()
         val button = ImageButton(this).apply {
             setImageBitmap(bitmap)
-            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            scaleType = ImageView.ScaleType.FIT_XY
             setBackgroundColor(Color.TRANSPARENT)
             alpha = 1f
             setOnTouchListener { view, event ->
@@ -649,7 +665,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     android.view.MotionEvent.ACTION_DOWN -> view.alpha = 0.72f
                     android.view.MotionEvent.ACTION_UP -> {
                         view.alpha = 1f
-                        // Ignore releases outside the visible button bounds.
                         val inside = event.x >= 0f && event.y >= 0f &&
                             event.x < view.width && event.y < view.height
                         if (inside) action()
@@ -660,8 +675,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 true
             }
         }
-        panel.addView(button, FrameLayout.LayoutParams(d(bitmap.width), d(bitmap.height), Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = d(x); topMargin = d(y)
+        panel.addView(button, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(x); topMargin = px(y)
         })
     }
 
