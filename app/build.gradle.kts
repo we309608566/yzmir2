@@ -3,10 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "com.example.mir2tester"
+    namespace = "com.mir2.android"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.yzmir2.android"
+        applicationId = "com.mir2.android"
         minSdk = 23
         targetSdk = 35
         versionCode = 14
