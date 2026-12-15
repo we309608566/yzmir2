@@ -74,7 +74,31 @@ public final class Mir2WixWilReader {
             else if(off>wilLength-8L) throw new IOException("WIX offset outside WIL at image "+i+": "+off);
             else offsets[i]=(int)off;
         }
-        return new Mir2WixWilReader(wil,offsets,rgbaPalette.clone());
+        // Delphi TWMImages.LoadPalette reads the 256-entry TRgbQuad palette
+        // from this WIL file (not a process-wide palette shared by all libraries).
+        int paletteOffset=versioned?60:56;
+        byte[] filePalette=readPalette(wil,paletteOffset,rgbaPalette);
+        return new Mir2WixWilReader(wil,offsets,filePalette);
+    }
+
+
+    /** Convert the file's Windows TRgbQuad (B,G,R,reserved) table to Android RGBA. */
+    private static byte[] readPalette(ByteBuffer wil,int paletteOffset,byte[] fallback) throws IOException {
+        if(paletteOffset<0 || (long)paletteOffset+1024L>wil.limit())
+            throw new IOException("WIL palette outside file");
+        byte[] rgba=new byte[1024];
+        for(int i=0;i<256;i++) {
+            int p=paletteOffset+i*4;
+            int blue=wil.get(p)&255;
+            int green=wil.get(p+1)&255;
+            int red=wil.get(p+2)&255;
+            rgba[i*4]=(byte)red;
+            rgba[i*4+1]=(byte)green;
+            rgba[i*4+2]=(byte)blue;
+            // Delphi surfaces use palette index zero as the transparent color.
+            rgba[i*4+3]=(byte)(i==0?0:255);
+        }
+        return rgba;
     }
 
     public int imageCount(){ return offsets.length; }
