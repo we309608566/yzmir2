@@ -31,7 +31,7 @@ public final class Mir2UiAssets {
         File root = new File("/storage/emulated/0/mir2");
         if (!root.isDirectory()) throw new IOException("素材根目录不存在：/storage/emulated/0/mir2");
         Loaded chr = loadLibrary(root, "chrsel", 32);
-        Loaded prg = loadLibrary(root, "prguse", 368);
+        Loaded prg = loadLibrary(root, "prguse", 380);
         // Selection resources are independent of the login UI library. Keep them
         // optional so a missing Prguse2/ui3 never disables the working login screen.
         Loaded prg2 = loadOptionalLibrary(root, "prguse2", 287);
