@@ -15,7 +15,7 @@ class Mir2TcpConnection(
 ) {
     interface Listener {
         fun onConnected()
-        fun onMessage(message: Mir2OriginalProtocol.DefaultMessage, body: String)
+        fun onMessage(message: Mir2OriginalProtocol.DefaultMessage, body: String, rawBody: ByteArray)
         fun onRawMessage(body: String)
         fun onDisconnected(reason: String)
         fun onError(reason: String)
@@ -145,10 +145,11 @@ class Mir2TcpConnection(
             listener.onError("收到无法解析的原版协议消息")
             return
         }
-        val body = if (payload.size > Mir2OriginalProtocol.ENCODED_MESSAGE_SIZE) {
-            Mir2OriginalProtocol.decodeString(payload.copyOfRange(Mir2OriginalProtocol.ENCODED_MESSAGE_SIZE, payload.size))
-        } else ""
-        listener.onMessage(message, body)
+        val rawBody = if (payload.size > Mir2OriginalProtocol.ENCODED_MESSAGE_SIZE) {
+            Mir2OriginalProtocol.decode6Bit(payload.copyOfRange(Mir2OriginalProtocol.ENCODED_MESSAGE_SIZE, payload.size))
+        } else ByteArray(0)
+        val body = String(rawBody, Mir2OriginalProtocol.legacyCharset)
+        listener.onMessage(message, body, rawBody)
     }
 
     fun close() {
