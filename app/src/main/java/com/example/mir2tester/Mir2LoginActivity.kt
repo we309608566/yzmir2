@@ -3,6 +3,8 @@ package com.example.mir2tester
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.os.Environment
 import android.content.Intent
@@ -48,6 +50,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var serverUrl = ""
     private var connectedServerUrl = ""
     private var selectedLocalServerId = ""
+    private val doorHandler = Handler(Looper.getMainLooper())
+    private var doorRunnable: Runnable? = null
+    private var doorAnimationFinished = true
+    private var pendingCharacterList: JSONArray? = null
 
     companion object {
         private const val DEFAULT_SERVER_URL = "127.0.0.1:7000"
@@ -1514,17 +1520,22 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     showServerSelection(message.optJSONArray("servers"))
                 } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
+            "characterGateOpening" -> startLoginDoorAnimation()
             "characterList" -> {
                 if (!serverChosen) { showServerSelection(); return@runOnUiThread }
-                characters = message.optJSONArray("characters") ?: JSONArray()
-                if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
-                    val serverSelected = (0 until characters.length())
-                        .mapNotNull { characters.optJSONObject(it) }
-                        .firstOrNull { it.optBoolean("selected") }
-                    selectedName = serverSelected?.optString("name")
-                        ?: characters.optJSONObject(0)?.optString("name").orEmpty()
+                val roster = message.optJSONArray("characters") ?: JSONArray()
+                if (!doorAnimationFinished) {
+                    pendingCharacterList = roster
+                    return@runOnUiThread
                 }
-                showCharacters()
+                applyCharacterList(roster)
+            }
+            "characterListFailure" -> {
+                val error = message.optString("error", "角色列表查询失败")
+                connection.close()
+                serverChosen = false
+                showLogin()
+                statusToast(error)
             }
             "createCharacterResult" -> {
                 status.text = if (message.optBoolean("ok")) "创建成功，刷新列表…" else "创建失败：" + message.optString("error")
@@ -1553,6 +1564,91 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             "systemMessage" -> status.text = message.optString("message")
         }
+    }
+
+    /** Original LoginScene.OpenLoginDoor: ChrSel[23..32], 10 frames at 300ms, then fade. */
+    private fun startLoginDoorAnimation() {
+        doorRunnable?.let { doorHandler.removeCallbacks(it) }
+        doorAnimationFinished = false
+        pendingCharacterList = null
+
+        val assets = uiAssets
+        val background = try { assets?.chrSel(22) } catch (_: Exception) { null }
+        val doorFrames = (23..32).map { index ->
+            try { assets?.chrSel(index) } catch (_: Exception) { null }
+        }
+        if (background == null || doorFrames.any { it == null }) {
+            doorAnimationFinished = true
+            connection.close()
+            serverChosen = false
+            showLogin()
+            statusToast("原版开门动画素材缺失：需要 ChrSel[22..32]，未使用替代素材")
+            return
+        }
+
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(frame)
+        frame.post {
+            val scale = minOf(frame.width / 800f, frame.height / 600f)
+            if (scale <= 0f) {
+                doorAnimationFinished = true
+                return@post
+            }
+            fun px(v: Int) = (v * scale).toInt()
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            canvas.addView(ImageView(this).apply {
+                setImageBitmap(background)
+                scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(px(800), px(600), Gravity.TOP or Gravity.LEFT))
+            val door = ImageView(this).apply {
+                setImageBitmap(doorFrames[0])
+                scaleType = ImageView.ScaleType.FIT_XY
+            }
+            canvas.addView(door, FrameLayout.LayoutParams(px(doorFrames[0]!!.width), px(doorFrames[0]!!.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(152); topMargin = px(96)
+            })
+
+            var currentFrame = 0
+            val animation = object : Runnable {
+                override fun run() {
+                    if (isFinishing || isDestroyed || door.parent == null) return
+                    if (currentFrame < 9) {
+                        currentFrame++
+                        val bitmap = doorFrames[currentFrame]!!
+                        door.setImageBitmap(bitmap)
+                        door.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                            Gravity.TOP or Gravity.LEFT).apply {
+                            leftMargin = px(152); topMargin = px(96)
+                        }
+                        doorHandler.postDelayed(this, 300L)
+                    } else {
+                        // Delphi global fade-out starts after the tenth 300ms door frame.
+                        canvas.animate().alpha(0f).setDuration(300L).withEndAction {
+                            doorAnimationFinished = true
+                            val roster = pendingCharacterList
+                            pendingCharacterList = null
+                            if (roster != null) applyCharacterList(roster)
+                        }.start()
+                    }
+                }
+            }
+            doorRunnable = animation
+            doorHandler.postDelayed(animation, 300L)
+        }
+    }
+
+    private fun applyCharacterList(roster: JSONArray) {
+        characters = roster
+        if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
+            val serverSelected = (0 until characters.length())
+                .mapNotNull { characters.optJSONObject(it) }
+                .firstOrNull { it.optBoolean("selected") }
+            selectedName = serverSelected?.optString("name")
+                ?: characters.optJSONObject(0)?.optString("name").orEmpty()
+        }
+        showCharacters()
     }
 
     override fun onDisconnected(reason: String) = runOnUiThread {
@@ -1591,6 +1687,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        doorRunnable?.let { doorHandler.removeCallbacks(it) }
         if (::connection.isInitialized) connection.close()
         Mir2GameSession.attach(null)
         Mir2GameSession.reset()
