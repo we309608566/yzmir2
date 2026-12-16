@@ -32,33 +32,36 @@ public final class Mir2WorldActor {
         this.status = status;
         this.direction = direction & 7;
         if (name != null && !name.isEmpty()) this.name = name;
-        if (action == 10) {
-            this.x = this.fromX = this.targetX = x;
-            this.y = this.fromY = this.targetY = y;
-            this.action = 10;
-            this.moving = false;
+        if (action == 11 || action == 13 || action == 9) {
+            int steps = action == 13 ? 2 : 1;
+            int dx = deltaX(this.direction);
+            int dy = deltaY(this.direction);
+            this.fromX = this.x;
+            this.fromY = this.y;
+            this.targetX = x;
+            this.targetY = y;
+            if (this.fromX == this.targetX && this.fromY == this.targetY) {
+                this.fromX = x - dx * steps;
+                this.fromY = y - dy * steps;
+            }
+            this.x = x;
+            this.y = y;
+            this.action = action;
             this.actionStartedAt = now;
+            this.moveStartedAt = now;
+            this.moveDurationMs = 720L;
+            this.moving = true;
             return;
         }
-        int steps = action == 13 ? 2 : 1;
-        int dx = deltaX(this.direction);
-        int dy = deltaY(this.direction);
-        this.fromX = this.x;
-        this.fromY = this.y;
-        this.targetX = x;
-        this.targetY = y;
-        // If this actor was first observed mid-motion, infer the previous tile.
-        if (this.fromX == this.targetX && this.fromY == this.targetY) {
-            this.fromX = x - dx * steps;
-            this.fromY = y - dy * steps;
-        }
-        this.x = x;
-        this.y = y;
+        this.x = this.fromX = this.targetX = x;
+        this.y = this.fromY = this.targetY = y;
         this.action = action;
+        this.moving = false;
         this.actionStartedAt = now;
-        this.moveStartedAt = now;
-        this.moveDurationMs = 720L;
-        this.moving = true;
+    }
+
+    public void setMoveDurationMs(long duration) {
+        if (duration > 0) this.moveDurationMs = duration;
     }
 
     public float renderX(long now) {
@@ -74,7 +77,7 @@ public final class Mir2WorldActor {
     }
 
     public int animationAction(long now) {
-        return moving && now - moveStartedAt < moveDurationMs ? action : 10;
+        return moving && now - moveStartedAt < moveDurationMs ? action : (moving ? 10 : action);
     }
 
     public long animationStartTime(long now) {
@@ -83,6 +86,7 @@ public final class Mir2WorldActor {
         return actionStartedAt;
     }
 
+    public int appearance() { return (feature >>> 16) & 0xffff; }
     public int race() { return feature & 0xff; }
     public int weapon() { return (feature >>> 8) & 0xff; }
     public int hair() { return (feature >>> 16) & 0xff; }
