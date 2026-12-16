@@ -1079,8 +1079,22 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         fields[0].requestFocus()
     }
 
+    /** The default loopback endpoint is an in-process stand-in until a real game server is configured. */
+    private fun isLocalMockEndpoint(candidate: String): Boolean =
+        candidate.equals("mock", ignoreCase = true) ||
+            candidate.equals("mock://local", ignoreCase = true) ||
+            candidate.equals("127.0.0.1:7000", ignoreCase = true) ||
+            candidate.equals("localhost:7000", ignoreCase = true)
+
     private fun requestAccount(type: String, payload: JSONObject = JSONObject()) {
         val candidate = serverAddress.text.toString().trim()
+        if (isLocalMockEndpoint(candidate)) {
+            serverUrl = candidate
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putString(PREF_SERVER_URL, serverUrl).apply()
+            processLocalMockAccount(type, payload)
+            return
+        }
         try {
             Mir2Connection.parseAddress(candidate)
         } catch (e: Exception) {
@@ -1099,6 +1113,59 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             connectedServerUrl = ""
             status.text = "正在连接 $serverUrl …"
             connection.connect(serverUrl)
+        }
+    }
+
+    /** Route the unchanged account UI through deterministic local server responses. */
+    private fun processLocalMockAccount(type: String, payload: JSONObject) {
+        when (type) {
+            "login" -> when (Mir2LocalMockServer.authenticate(account, secret)) {
+                Mir2LocalMockServer.AuthResult.SUCCESS -> {
+                    selectedName = ""
+                    selectedLocalServerId = ""
+                    selectedServerName = ""
+                    serverChosen = false
+                    status.text = "本地模拟服务器认证成功，正在读取区服目录…"
+                    showLocalServerSelection()
+                }
+                Mir2LocalMockServer.AuthResult.INVALID_CREDENTIALS ->
+                    status.text = "模拟服务器拒绝登录：账号或密码错误"
+                Mir2LocalMockServer.AuthResult.EMPTY_FIELDS ->
+                    status.text = "请输入账号和密码"
+            }
+            "register" -> {
+                val result = Mir2LocalMockServer.register(
+                    payload.optString("username"), payload.optString("password")
+                )
+                if (result == Mir2LocalMockServer.AccountResult.SUCCESS) {
+                    prefillAccountAfterLogin = account
+                    showLogin()
+                    statusToast("模拟服务器：账号注册成功，请登录")
+                } else {
+                    status.text = when (result) {
+                        Mir2LocalMockServer.AccountResult.INVALID_ACCOUNT -> "注册失败：账号需为3-16位字母、数字或下划线"
+                        Mir2LocalMockServer.AccountResult.WEAK_PASSWORD -> "注册失败：密码至少需要6位"
+                        Mir2LocalMockServer.AccountResult.ALREADY_EXISTS -> "注册失败：账号已存在"
+                        else -> "模拟服务器注册失败"
+                    }
+                }
+            }
+            "changePassword" -> {
+                val result = Mir2LocalMockServer.changePassword(
+                    payload.optString("username"),
+                    payload.optString("oldPassword"),
+                    payload.optString("newPassword")
+                )
+                showLogin()
+                statusToast(when (result) {
+                    Mir2LocalMockServer.AccountResult.SUCCESS -> "模拟服务器：密码修改成功"
+                    Mir2LocalMockServer.AccountResult.ACCOUNT_NOT_FOUND -> "修改失败：账号不存在"
+                    Mir2LocalMockServer.AccountResult.WRONG_OLD_PASSWORD -> "修改失败：旧密码不正确"
+                    Mir2LocalMockServer.AccountResult.WEAK_PASSWORD -> "修改失败：新密码至少需要6位"
+                    else -> "模拟服务器修改密码失败"
+                })
+            }
+            else -> status.text = "本地模拟服务器不支持该请求：$type"
         }
     }
 
