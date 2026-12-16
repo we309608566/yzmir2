@@ -662,10 +662,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
             }
-            val rowTops = when (activeServerCount) {
-                1 -> listOf(204)
-                2 -> listOf(190, 235)
-                3 -> listOf(155, 197, 239)
+            // Delphi LoginScene.layoutSrvButtons/srvBtnY exact row offsets.
+            val rowTops = when {
+                activeServerCount <= 2 -> (0 until activeServerCount).map { 180 + it * 42 }
+                activeServerCount == 3 -> (0 until 3).map { 155 + it * 42 }
                 else -> (0 until activeServerCount.coerceAtMost(6)).map { 130 + it * 42 }
             }
             val buttonNormal = try { uiAssets?.prgUse(286) } catch (_: Exception) {
