@@ -1428,7 +1428,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     /** Delphi TDButton semantics: show the WIL frame only while pressed; click on release-inside. */
     private fun addOriginalPressButton(
         canvas: FrameLayout, scale: Float, imageIndex: Int, x: Int, y: Int,
-        hitWidth: Int, hitHeight: Int, action: () -> Unit
+        hitWidth: Int = 0, hitHeight: Int = 0, action: () -> Unit
     ) {
         val bitmap = try { uiAssets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
         if (scale <= 0f) return
@@ -1461,7 +1461,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 true
             }
         }
-        canvas.addView(hit, FrameLayout.LayoutParams(px(hitWidth), px(hitHeight),
+        // When the original Delphi call site does not provide a separate hit
+        // rectangle, use the actual source frame dimensions rather than a guessed
+        // fixed size. Explicit hit rectangles remain available for selection controls.
+        val effectiveHitWidth = if (hitWidth > 0) hitWidth else bitmap.width
+        val effectiveHitHeight = if (hitHeight > 0) hitHeight else bitmap.height
+        canvas.addView(hit, FrameLayout.LayoutParams(px(effectiveHitWidth), px(effectiveHitHeight),
             Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = px(x); topMargin = px(y)
         })
