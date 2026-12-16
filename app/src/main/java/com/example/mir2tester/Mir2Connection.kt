@@ -210,8 +210,23 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             "noticeOk" -> active.sendMessage(Mir2OriginalProtocol.CM_LOGIN_NOTICE_OK)
             "register" -> {
-                listener.onError("注册必须使用原版完整用户资料表单；简化注册已禁用")
-                false
+                val entry = ByteArray(148)
+                val entryAdd = ByteArray(143)
+                putShortString(entry, 0, 11, payload.optString("username").lowercase())
+                putShortString(entry, 11, 11, payload.optString("password"))
+                putShortString(entry, 22, 21, payload.optString("realName"))
+                putShortString(entry, 43, 15, payload.optString("idCard"))
+                putShortString(entry, 58, 15, payload.optString("phone"))
+                putShortString(entry, 73, 21, payload.optString("question1"))
+                putShortString(entry, 94, 13, payload.optString("answer1").trim())
+                putShortString(entry, 107, 41, payload.optString("email").trim())
+                putShortString(entryAdd, 0, 21, payload.optString("question2"))
+                putShortString(entryAdd, 21, 13, payload.optString("answer2").trim())
+                putShortString(entryAdd, 34, 11, payload.optString("birthday"))
+                putShortString(entryAdd, 45, 16, payload.optString("mobile"))
+                val encoded = Mir2OriginalProtocol.encodeBuffer(entry) +
+                    Mir2OriginalProtocol.encodeBuffer(entryAdd)
+                active.sendMessageWithEncodedBody(Mir2OriginalProtocol.CM_ADD_NEW_USER, encoded)
             }
             "changePassword" -> active.sendMessage(Mir2OriginalProtocol.CM_CHANGE_PASSWORD,
                 body = payload.optString("username") + "\t" +
@@ -228,6 +243,14 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
         tcp = null
         internalReconnect = false
         awaitingCharacterServerAuth = false
+    }
+
+    /** Delphi TShortString layout: byte[0]=byte length, then GBK bytes, zero padded. */
+    private fun putShortString(target: ByteArray, offset: Int, fieldSize: Int, value: String) {
+        val bytes = value.toByteArray(Mir2OriginalProtocol.legacyCharset)
+        val length = bytes.size.coerceAtMost(fieldSize - 1)
+        target[offset] = length.toByte()
+        bytes.copyOf(length).copyInto(target, offset + 1)
     }
 
     private fun parseServerList(body: String): JSONArray {
