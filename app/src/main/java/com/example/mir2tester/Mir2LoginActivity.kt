@@ -851,7 +851,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 text = if (assets == null) "原版登录素材未加载：${uiAssetError ?: "未知原因"}"
-                    else "原版登录素材已加载：${assets.sourceSummary()}\n请确认服务器地址后登录或注册"
+                    else "测试账号/密码默认 111111，点击原版登录按钮直接进入选区。\n原版登录素材：${assets.sourceSummary()}"
             }
             canvas.addView(status, FrameLayout.LayoutParams(px(760), px(42),
                 Gravity.TOP or Gravity.LEFT).apply {
@@ -902,10 +902,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun submitLogin() {
-        account = username.text.toString().trim()
-        secret = password.text.toString()
-        if (account.isBlank() || secret.isBlank()) status.text = "请输入账号和密码"
-        else requestAccount("login")
+        account = username.text.toString().trim().ifBlank { "111111" }
+        secret = password.text.toString().ifBlank { "111111" }
+        if (username.text.isNullOrBlank()) username.setText("111111")
+        if (password.text.isNullOrBlank()) password.setText("111111")
+        // This build is in local-flow validation mode: never let account
+        // credentials or a remote endpoint block the original next-screen flow.
+        processLocalMockAccount("login", JSONObject())
     }
 
     private fun showRegisterDialog(initial: JSONObject? = null) {
