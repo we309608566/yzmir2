@@ -464,16 +464,20 @@ public final class Mir2GameView extends View {
             int cellX = Math.round(playerX);
             int cellY = Math.round(playerY);
             if (dx != 0 || dy != 0) {
-                Mir2MapReader.Tile first = map.at(cellX + dx, cellY + dy);
-                boolean firstCanMove = first != null && first.canStand;
+                int firstX = cellX + dx;
+                int firstY = cellY + dy;
+                Mir2MapReader.Tile first = map.at(firstX, firstY);
+                boolean firstCanMove = first != null && first.canStand &&
+                    !Mir2WorldState.isOccupied(firstX, firstY);
                 boolean moved = false;
                 if (runMode) {
                     // Delphi CanRun checks both the intermediate and two-cell target;
                     // a blocked run does not silently degrade into a walk.
-                    Mir2MapReader.Tile second = map.at(cellX + dx * 2, cellY + dy * 2);
-                    if (firstCanMove && second != null && second.canStand) {
-                        int targetX = cellX + dx * 2;
-                        int targetY = cellY + dy * 2;
+                    int targetX = cellX + dx * 2;
+                    int targetY = cellY + dy * 2;
+                    Mir2MapReader.Tile second = map.at(targetX, targetY);
+                    if (firstCanMove && second != null && second.canStand &&
+                        !Mir2WorldState.isOccupied(targetX, targetY)) {
                         if (Mir2GameSession.sendMove(true, targetX, targetY, direction)) {
                             beginLocalMove(targetX, targetY, direction, true, now);
                             moved = true;
