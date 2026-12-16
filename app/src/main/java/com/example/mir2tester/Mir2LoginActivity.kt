@@ -1823,12 +1823,27 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private fun applyCharacterList(roster: JSONArray) {
         characters = roster
         if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
-            val serverSelected = (0 until characters.length())
-                .mapNotNull { characters.optJSONObject(it) }
-                .firstOrNull { it.optBoolean("selected") }
-            selectedName = serverSelected?.optString("name")
-                ?: characters.optJSONObject(0)?.optString("name").orEmpty()
+            val serverSelectedIndex = (0 until characters.length())
+                .firstOrNull { characters.optJSONObject(it)?.optBoolean("selected") == true }
+            selectedCharacterSlot = serverSelectedIndex
+                ?: if (characters.length() > 0) 0 else -1
+            selectedName = if (selectedCharacterSlot >= 0)
+                characters.optJSONObject(selectedCharacterSlot)?.optString("name").orEmpty() else ""
+        } else {
+            selectedCharacterSlot = (0 until characters.length())
+                .firstOrNull { characters.optJSONObject(it)?.optString("name") == selectedName } ?: -1
         }
+        val now = android.os.SystemClock.uptimeMillis()
+        for (slot in 0..1) {
+            val valid = characters.optJSONObject(slot) != null
+            characterVisuals[slot] = if (valid) CharacterVisualState(
+                freezeState = slot != selectedCharacterSlot,
+                animationTick = now,
+                darkTick = now
+            ) else null
+        }
+        characterEffectIndex = 0
+        characterEffectTick = now
         showCharacters()
     }
 
