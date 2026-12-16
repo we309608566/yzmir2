@@ -623,20 +623,19 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 val bmp = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null }
                 val pressedBmp = try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
                 val (x, y) = positions[i]
-                val button = FrameLayout(this)
-                if (bmp != null) {
-                    button.addView(ImageView(this).apply {
-                        setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
+                if (bmp == null || pressedBmp == null) {
+                    canvas.addView(TextView(this).apply {
+                        text = "原版区服按钮素材缺失：Prguse2[286/287]。未使用替代素材。"
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        textSize = 15f * scale
                     }, FrameLayout.LayoutParams(-1, -1))
-                } else {
-                    // Keep the local server selectable when optional original button
-                    // frames are absent; never leave the selection screen dead-ended.
-                    button.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(Color.rgb(66, 48, 30))
-                        setStroke(dp(2), GOLD)
-                        cornerRadius = dp(5).toFloat()
-                    }
+                    return@post
                 }
+                val button = FrameLayout(this)
+                button.addView(ImageView(this).apply {
+                    setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(-1, -1))
                 button.addView(TextView(this).apply {
                     val zone = localZones.getOrNull(i)
                     text = if (zone != null) zone.name + "  " + zone.population + "/" + zone.capacity else "东夷蛮荒一区"
@@ -722,8 +721,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         if (bg != null) frame.background = BitmapDrawable(resources, bg).apply { gravity = Gravity.FILL }
 
         val panelBg = try { assets?.prgUse(60) } catch (_: Exception) { null }
-        val logicalPanelWidth = panelBg?.width ?: 296
-        val logicalPanelHeight = panelBg?.height ?: 254
 
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
@@ -731,17 +728,23 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             fun px(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
-
+            if (panelBg == null) {
+                canvas.addView(TextView(this).apply {
+                    text = "原版登录面板缺失：Prguse[60]。请检查十周年客户端资源。"
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    textSize = 16f * scale
+                }, FrameLayout.LayoutParams(-1, -1))
+                return@post
+            }
+            val logicalPanelWidth = panelBg.width
+            val logicalPanelHeight = panelBg.height
             val panelX = (800 - logicalPanelWidth) / 2
             val panelY = (600 - logicalPanelHeight) / 2
             val panel = FrameLayout(this)
-            if (panelBg != null) {
-                panel.addView(ImageView(this).apply {
-                    setImageBitmap(panelBg); scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(-1, -1))
-            } else {
-                panel.setBackgroundColor(Color.rgb(30, 24, 18))
-            }
+            panel.addView(ImageView(this).apply {
+                setImageBitmap(panelBg); scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(-1, -1))
             canvas.addView(panel, FrameLayout.LayoutParams(px(logicalPanelWidth), px(logicalPanelHeight),
                 Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = px(panelX); topMargin = px(panelY)
