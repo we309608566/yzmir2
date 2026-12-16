@@ -210,6 +210,7 @@ public final class Mir2WixWilReader {
         long dataSize = b.getInt(off + 12) & 0xffffffffL;
         if (w <= 0 || h <= 0) return null;
         if (w > 4096 || h > 4096) throw new IOException("Unreasonable WZL image dimensions " + w + "x" + h);
+        if (dataSize == 0) return null; // Delphi treats zero-size WZL records as empty images.
         if (dataSize > Integer.MAX_VALUE || (long) off + 16L + dataSize > wilLength)
             throw new IOException("WZL compressed image payload outside file at index " + index);
         int bits = format == 5 ? 16 : 8;
