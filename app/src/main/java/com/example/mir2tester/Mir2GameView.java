@@ -594,24 +594,121 @@ public final class Mir2GameView extends View {
         }
     }
 
-    /** Paint tall front objects in map-Y order, interleaving the player. */
+    private static final class ActorDrawItem {
+        final Mir2WorldActor actor;
+        final boolean player;
+        final float x, y;
+        ActorDrawItem(Mir2WorldActor actor, boolean player, float x, float y) {
+            this.actor = actor; this.player = player; this.x = x; this.y = y;
+        }
+    }
+
+    /** Delphi row painter: all actors are sorted by map Y and interleaved with tall objects. */
     private void drawObjectActorPass(Canvas canvas,int left,int right,int top,int bottom,long now) {
-        boolean playerDrawn=false;
-        for(int y=top;y<=bottom;y++) {
-            // The Delphi painter draws objects for row j, then actors whose
-            // m_nRy matches that row. Therefore a same-row object precedes actor.
-            if(!playerDrawn && Mir2SceneDepth.actorBeforeObject(playerY,y)) {
-                drawPlayer(canvas,now);
-                playerDrawn=true;
+        List<ActorDrawItem> actors = new ArrayList<>();
+        actors.add(new ActorDrawItem(null, true, playerX, playerY));
+        for (Mir2WorldActor actor : Mir2WorldState.snapshot()) {
+            if (actor.race() != 0) continue; // Human actor layer; monster/NPC action libraries are handled separately.
+            float ax = actor.renderX(now);
+            float ay = actor.renderY(now);
+            if (ax < left - 2 || ax > right + 2 || ay < top - 2 || ay > bottom + 2) continue;
+            actors.add(new ActorDrawItem(actor, false, ax, ay));
+        }
+        actors.sort((a, b) -> {
+            int byY = Float.compare(a.y, b.y);
+            return byY != 0 ? byY : Float.compare(a.x, b.x);
+        });
+
+        int actorIndex = 0;
+        for (int y = top; y <= bottom; y++) {
+            while (actorIndex < actors.size() &&
+                Mir2SceneDepth.actorBeforeObject(actors.get(actorIndex).y, y)) {
+                drawActorItem(canvas, actors.get(actorIndex++), now);
             }
-            for(int x=left;x<=right;x++) {
-                Mir2MapReader.Tile tile=map.at(x,y);
-                PointF p=camera.worldToLogical(x,y);
-                // Tall/non-cell front objects are interleaved with the actor by map row.
-                drawObjectLayer(canvas,tile,x,y,p.x,p.y,now,false);
+            for (int x = left; x <= right; x++) {
+                Mir2MapReader.Tile tile = map.at(x, y);
+                PointF p = camera.worldToLogical(x, y);
+                drawObjectLayer(canvas, tile, x, y, p.x, p.y, now, false);
+            }
+            while (actorIndex < actors.size() && actors.get(actorIndex).y <= y) {
+                drawActorItem(canvas, actors.get(actorIndex++), now);
             }
         }
-        if(!playerDrawn) drawPlayer(canvas,now);
+        while (actorIndex < actors.size()) drawActorItem(canvas, actors.get(actorIndex++), now);
+    }
+
+    private void drawActorItem(Canvas canvas, ActorDrawItem item, long now) {
+        if (item.player) drawPlayer(canvas, now);
+        else if (item.actor != null) drawWorldActor(canvas, item.actor, now);
+    }
+
+    /** Human actor draw follows THumActor's body/hair/weapon and WORDER passes. */
+    private void drawWorldActor(Canvas c, Mir2WorldActor actor, long now) {
+        int sex = actor.sex();
+        int dress = actor.dress();
+        int weaponNumber = actor.weapon();
+        int hairNumber = actor.hair();
+        int bodyFileIndex = actor.bodyFileIndex();
+        String bodyKey = bodyFileIndex >= 50 ? "hum" + bodyFileIndex : "hum";
+        if (bodyFileIndex >= 50) ensureExtraLibrary(bodyKey);
+        Mir2WixWilReader bodyLibrary = bodyFileIndex >= 50 ? libraries.get(bodyKey) : hum;
+        int bodyIndex = bodyFileIndex >= 50 ? 600 * sex : 600 * dress;
+
+        int weaponFileIndex = actor.weaponFileIndex();
+        String weaponKey = weaponFileIndex >= 100 ? "weapon" + weaponFileIndex : "weapon";
+        if (weaponFileIndex >= 100) ensureExtraLibrary(weaponKey);
+        Mir2WixWilReader weaponLibrary = weaponFileIndex >= 100 ? libraries.get(weaponKey) : weapon;
+
+        int hairIndex = -1;
+        if (hair != null && hair.imageCount() > 0) {
+            int hairCount = hair.imageCount() / 600 / 2;
+            int hairStyle = Math.min(hairNumber, Math.max(0, hairCount - 1));
+            hairStyle *= 2;
+            if (hairStyle > 1) hairIndex = 600 * (hairStyle + sex);
+        }
+
+        int actionCode = actor.animationAction(now);
+        Mir2ActorAnimation.Action action = actionCode == Mir2OriginalProtocol.SM_RUN
+                ? Mir2ActorAnimation.Action.RUN
+                : (actionCode == Mir2OriginalProtocol.SM_WALK
+                    ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND);
+        int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, actor.direction,
+                actor.animationStartTime(now), 0L);
+        if (frame < 0 || frame >= 600) return;
+
+        float renderX = actor.renderX(now);
+        float renderY = actor.renderY(now);
+        PointF base = camera.worldToLogical(renderX, renderY - 1f);
+        float x = base.x, y = base.y;
+
+        int finalBodyIndex = bodyIndex + frame;
+        int finalWeaponIndex = weaponFileIndex >= 100 ? 600 * sex + frame : 600 * weaponNumber + frame;
+        boolean hasWeapon = weaponNumber >= 2 && weaponLibrary != null;
+        boolean weaponBehind = Mir2WeaponLayerOrder.isBehind(sex, frame);
+        if (hasWeapon && weaponBehind) drawActorLayer(c, weaponLibrary, weaponKey, finalWeaponIndex, x, y);
+
+        Bitmap body = bodyLibrary == null ? null : texture(bodyLibrary, bodyKey, finalBodyIndex);
+        Mir2WixWilReader bodyInfoLibrary = bodyLibrary;
+        int bodyInfoIndex = finalBodyIndex;
+        if (body == null && hum != null) {
+            body = texture(hum, "hum", 600 * sex + frame);
+            bodyInfoLibrary = hum;
+            bodyInfoIndex = 600 * sex + frame;
+        }
+        if (body != null && bodyInfoLibrary != null) drawActorBitmap(c, body, bodyInfoLibrary, bodyInfoIndex, x, y);
+        if (hairIndex >= 0 && hair != null) drawActorLayer(c, hair, "hair", hairIndex + frame, x, y);
+        if (hasWeapon && !weaponBehind) drawActorLayer(c, weaponLibrary, weaponKey, finalWeaponIndex, x, y);
+
+        if (!actor.name.isEmpty()) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(12f * scale);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setShadowLayer(2f * scale, scale, scale, Color.BLACK);
+            c.drawText(actor.name, x + (body == null ? 24f : body.getWidth() * scale / 2f), y - 4f * scale, paint);
+            paint.clearShadowLayer();
+            paint.setTextAlign(Paint.Align.LEFT);
+        }
     }
 
     private void drawPlayer(Canvas c,long now) {
