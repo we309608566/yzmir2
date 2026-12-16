@@ -339,7 +339,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     status.text = "请输入账号和密码"
             }
         }
-        back.setOnClickListener { showMainMenu() }
+        back.setOnClickListener { showLogin() }
     }
 
     private fun showLocalRegisterDialog() {
