@@ -722,7 +722,7 @@ public final class Mir2GameView extends View {
             actionCode == Mir2OriginalProtocol.SM_STRUCK;
         long actionStart = actor.animationStartTime(now);
         if (oneShot && now - actionStart >= action.getFrames() * action.getFrameTimeMs()) {
-            actor.setAction(Mir2OriginalProtocol.SM_TURN, now);
+            actor.setAction(Mir2OriginalProtocol.SM_TURN, actor.direction, now);
             action = Mir2ActorAnimation.Action.STAND;
             actionStart = now;
         }
@@ -787,7 +787,7 @@ public final class Mir2GameView extends View {
             actionCode == Mir2OriginalProtocol.SM_LONG_HIT ||
             actionCode == Mir2OriginalProtocol.SM_STRUCK;
         if (oneShot && now - actionStart >= actionInfo.frame * actionInfo.frameTime) {
-            actor.setAction(Mir2OriginalProtocol.SM_TURN, now);
+            actor.setAction(Mir2OriginalProtocol.SM_TURN, actor.direction, now);
             actionCode = Mir2OriginalProtocol.SM_TURN;
             actionInfo = actions.stand;
             actionStart = now;
