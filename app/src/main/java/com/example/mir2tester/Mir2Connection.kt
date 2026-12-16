@@ -76,7 +76,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     awaitingCharacterServerAuth = false
                     tcp?.sendMessage(Mir2OriginalProtocol.CM_QUERY_CHR, body = "$loginId/$certification")
                 } else {
-                    emit("loginResult", JSONObject().put("ok", true).put("servers", parseServerList(body)))
+                    emit("loginResult", JSONObject().put("ok", true).put("servers", parseServerList(body, message.series)))
                 }
             }
 
@@ -336,11 +336,11 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
         bytes.copyOf(length).copyInto(target, offset + 1)
     }
 
-    private fun parseServerList(body: String): JSONArray {
+    private fun parseServerList(body: String, advertisedCount: Int): JSONArray {
         val result = JSONArray()
         val parts = body.split('/')
         var i = 0
-        while (i + 1 < parts.size && result.length() < 6) {
+        while (i + 1 < parts.size && result.length() < advertisedCount.coerceIn(0, 6)) {
             val name = parts[i].trim()
             val status = parts[i + 1].toIntOrNull() ?: 0
             if (name.isNotEmpty()) result.put(JSONObject().put("name", name).put("status", status))
