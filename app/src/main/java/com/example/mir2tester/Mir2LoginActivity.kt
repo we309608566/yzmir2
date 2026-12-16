@@ -1538,6 +1538,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     .putExtra("mir2.player.x", player.optInt("x", -1))
                     .putExtra("mir2.player.y", player.optInt("y", -1))
                     .putExtra("mir2.player.direction", player.optInt("direction", 4))
+                    .putExtra("mir2.player.dress", player.optInt("dress", 0))
+                    .putExtra("mir2.player.hair", player.optInt("hair", 0))
+                    .putExtra("mir2.player.weapon", player.optInt("weapon", 0))
+                    .putExtra("mir2.player.sex", player.optInt("sex", 0))
                     .putExtra("mir2.map.name", map.optString("name"))
                 startActivity(intent)
             }
