@@ -1518,7 +1518,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 if (!serverChosen) { showServerSelection(); return@runOnUiThread }
                 characters = message.optJSONArray("characters") ?: JSONArray()
                 if ((0 until characters.length()).none { characters.optJSONObject(it)?.optString("name") == selectedName }) {
-                    selectedName = characters.optJSONObject(0)?.optString("name") ?: ""
+                    val serverSelected = (0 until characters.length())
+                        .mapNotNull { characters.optJSONObject(it) }
+                        .firstOrNull { it.optBoolean("selected") }
+                    selectedName = serverSelected?.optString("name")
+                        ?: characters.optJSONObject(0)?.optString("name").orEmpty()
                 }
                 showCharacters()
             }
