@@ -7,6 +7,7 @@ import android.os.SystemClock;
 import androidx.documentfile.provider.DocumentFile;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Native Canvas map viewport with local WIL textures, player sprite and continuous touch joystick. */
 public final class Mir2GameView extends View {
@@ -29,7 +30,9 @@ public final class Mir2GameView extends View {
     private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
     private long cachedBitmapBytes;
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
-    private final Map<String, Mir2WixWilReader> libraries = new HashMap<>();
+    private final Map<String, Mir2WixWilReader> libraries = new ConcurrentHashMap<>();
+    private volatile List<DocumentFile> resourceFiles = Collections.emptyList();
+    private final Set<String> pendingLibraryLoads = ConcurrentHashMap.newKeySet();
     private String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
     private boolean joystickHeld;
@@ -106,6 +109,7 @@ public final class Mir2GameView extends View {
         try {
             List<DocumentFile> files = new ArrayList<>();
             collect(root, files, 0);
+            resourceFiles = new ArrayList<>(files);
             if (serverMapName.isEmpty()) {
                 throw new IOException("服务器未下发地图名称（缺少原版 SM_NEWMAP），拒绝猜测加载其他地图");
             }
@@ -198,6 +202,22 @@ public final class Mir2GameView extends View {
         for (DocumentFile f:files) if (name.equalsIgnoreCase(f.getName())) return f;
         return null;
     }
+    private void ensureExtraLibrary(String key) {
+        if (libraries.containsKey(key)) return;
+        List<DocumentFile> files = resourceFiles;
+        if (files.isEmpty() || !pendingLibraryLoads.add(key)) return;
+        Thread loader = new Thread(() -> {
+            try {
+                openLibrary(files, key);
+            } finally {
+                pendingLibraryLoads.remove(key);
+                postInvalidate();
+            }
+        }, "mir2-extra-library-" + key);
+        loader.setDaemon(true);
+        loader.start();
+    }
+
     private Mir2WixWilReader openLibrary(List<DocumentFile> files, String key) {
         // The 10th-anniversary client may ship WZL/WZX; prefer that native pair.
         DocumentFile wzx=find(files,key+".wzx"), wzl=find(files,key+".wzl");
