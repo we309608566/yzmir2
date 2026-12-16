@@ -660,7 +660,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                             val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
                             if (inside) {
                                 serverChosen = true
-                                if (onLocalServerSelected != null) {\n                                    val tappedZone = localZones.getOrNull(i)\n                                    if (tappedZone != null) onLocalServerSelected.invoke(tappedZone)\n                                }
+                                if (onLocalServerSelected != null) {
+                                    val tappedZone = localZones.getOrNull(i)
+                                    if (tappedZone != null) onLocalServerSelected.invoke(tappedZone)
+                                }
                                 else connection.send("listCharacters")
                             }
                             return@setOnTouchListener true
