@@ -946,7 +946,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     statusToast("正在请求进入游戏…")
                 }
             }
-            addOriginalButton(canvas, uiAssets, 69, 349, 467, scale) { showCreateDialog() }
+            addOriginalButton(canvas, uiAssets, 69, 349, 467, scale) { showCreateDialog(canvas, entries) }
             addOriginalButton(canvas, uiAssets, 70, 349, 505, scale) {
                 if (character == null) statusToast("没有可删除的角色")
                 else AlertDialog.Builder(this).setTitle("删除角色")
@@ -967,26 +967,159 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         setContentView(frame)
     }
 
-    private fun showCreateDialog() {
-        val name = edit("角色名称（最多 14 字符）")
-        val job = spinner(listOf("武士", "魔法师", "道士"))
-        val sex = spinner(listOf("男", "女"))
-        val hair = spinner((0..9).map { "发型 " + it })
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8))
-            addView(name); addView(job); addView(sex); addView(hair)
+    /**
+     * Delphi TSelectChrScene.MakeNewChar/SelChrNewOk port.
+     * The create window is an overlay on the existing character-select scene,
+     * uses the original Prguse frames, and preserves the two-slot/job/sex flow.
+     */
+    private fun showCreateDialog(canvas: FrameLayout, existing: List<JSONObject>) {
+        if (existing.size >= 2) {
+            statusToast("每个账号只能创建两个角色")
+            return
         }
-        AlertDialog.Builder(this).setTitle("创建角色").setView(panel)
-            .setPositiveButton("确定") { _, _ ->
-                val n = name.text.toString().trim()
-                if (n.isBlank()) status.text = "请输入角色名称"
-                else {
-                    val payload = JSONObject().put("name", n).put("job", job.selectedItemPosition)
-                        .put("sex", sex.selectedItemPosition).put("hair", hair.selectedItemPosition)
-                    connection.send("createCharacter", payload)
-                    status.text = "正在创建角色…"
+        val assets = uiAssets ?: return
+        val panelBmp = try { assets.prgUse(73) } catch (_: Exception) { null }
+        val jobBmps = (74..76).map { index -> try { assets.prgUse(index) } catch (_: Exception) { null } }
+        val sexBmps = (77..78).map { index -> try { assets.prgUse(index) } catch (_: Exception) { null } }
+        val highlightBmps = (55..59).map { index -> try { assets.prgUse(index) } catch (_: Exception) { null } }
+        val okBmp = try { assets.prgUse(51) } catch (_: Exception) { null }
+        val closeBmp = try { assets.prgUse(52) } catch (_: Exception) { null }
+        if (panelBmp == null || jobBmps.any { it == null } || sexBmps.any { it == null } ||
+            highlightBmps.any { it == null } || okBmp == null || closeBmp == null) {
+            statusToast("原版创角素材不完整：需要 Prguse[51/52/55-59/73-78]")
+            return
+        }
+
+        val scale = minOf(canvas.width / 800f, canvas.height / 600f)
+        if (scale <= 0f) return
+        fun px(v: Int) = (v * scale).toInt()
+        val slot = existing.size
+        // Delphi MakeNewChar: slot 0 opens on the right; slot 1 opens on the left.
+        val panelX = if (slot == 0) 469 else 87
+        val panelY = 63
+        val overlay = FrameLayout(this)
+        canvas.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+
+        overlay.addView(ImageView(this).apply {
+            setImageBitmap(panelBmp)
+            scaleType = ImageView.ScaleType.FIT_XY
+        }, FrameLayout.LayoutParams(px(panelBmp.width), px(panelBmp.height),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(panelX); topMargin = px(panelY)
+        })
+
+        val name = EditText(this).apply {
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            textSize = 10f
+            setSingleLine(true)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(14))
+            setPadding(0, 0, 0, 0)
+            setBackgroundColor(Color.BLACK)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        overlay.addView(name, FrameLayout.LayoutParams(px(129), px(21),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(panelX + 63); topMargin = px(panelY + 79)
+        })
+
+        var selectedJob = 0
+        var selectedSex = 0
+        val optionHighlights = mutableListOf<ImageView>()
+        fun addOption(base: android.graphics.Bitmap, highlight: android.graphics.Bitmap,
+                      x: Int, y: Int, selected: Boolean, onSelect: () -> Unit) {
+            val image = ImageView(this).apply {
+                setImageBitmap(base)
+                scaleType = ImageView.ScaleType.FIT_XY
+                isClickable = true
+                setOnClickListener { onSelect() }
+            }
+            overlay.addView(image, FrameLayout.LayoutParams(px(base.width), px(base.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + x); topMargin = px(panelY + y)
+            })
+            val hi = ImageView(this).apply {
+                setImageBitmap(highlight)
+                scaleType = ImageView.ScaleType.FIT_XY
+                visibility = if (selected) View.VISIBLE else View.GONE
+                isClickable = false
+            }
+            overlay.addView(hi, FrameLayout.LayoutParams(px(highlight.width), px(highlight.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + x); topMargin = px(panelY + y)
+            })
+            optionHighlights.add(hi)
+        }
+        // Positions are DCreateChr child coordinates from FState.Initialize.
+        addOption(jobBmps[0]!!, highlightBmps[0]!!, 36, 139, true) {
+            selectedJob = 0
+            optionHighlights.take(3).forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
+        }
+        addOption(jobBmps[1]!!, highlightBmps[1]!!, 103, 139, false) {
+            selectedJob = 1
+            optionHighlights.take(3).forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
+        }
+        addOption(jobBmps[2]!!, highlightBmps[2]!!, 168, 139, false) {
+            selectedJob = 2
+            optionHighlights.take(3).forEachIndexed { i, view -> view.visibility = if (i == 2) View.VISIBLE else View.GONE }
+        }
+        addOption(sexBmps[0]!!, highlightBmps[3]!!, 70, 211, true) {
+            selectedSex = 0
+            optionHighlights.drop(3).forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
+        }
+        addOption(sexBmps[1]!!, highlightBmps[4]!!, 137, 211, false) {
+            selectedSex = 1
+            optionHighlights.drop(3).forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
+        }
+
+        fun addAction(bitmap: android.graphics.Bitmap, x: Int, y: Int, action: () -> Unit) {
+            val button = ImageView(this).apply {
+                setImageBitmap(bitmap)
+                scaleType = ImageView.ScaleType.FIT_XY
+                isClickable = true
+                setOnTouchListener { v, event ->
+                    when (event.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.72f
+                        android.view.MotionEvent.ACTION_UP -> {
+                            v.alpha = 1f
+                            if (event.x >= 0f && event.y >= 0f && event.x < v.width && event.y < v.height) action()
+                            return@setOnTouchListener true
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                    }
+                    true
                 }
-            }.setNegativeButton("取消", null).show()
+            }
+            overlay.addView(button, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + x); topMargin = px(panelY + y)
+            })
+        }
+        addAction(okBmp, 46, 273) {
+            val characterName = name.text.toString().trim()
+            if (characterName.isBlank()) {
+                name.requestFocus()
+                statusToast("请输入角色名称")
+                return@addAction
+            }
+            val randomHair = java.util.Random().nextInt(5) + 1
+            overlay.removeAllViews()
+            canvas.removeView(overlay)
+            val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            input.hideSoftInputFromWindow(name.windowToken, 0)
+            connection.send("createCharacter", JSONObject()
+                .put("name", characterName)
+                .put("job", selectedJob)
+                .put("sex", selectedSex)
+                .put("hair", randomHair))
+            status.text = "正在创建角色…"
+        }
+        addAction(closeBmp, 138, 273) {
+            val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            input.hideSoftInputFromWindow(name.windowToken, 0)
+            canvas.removeView(overlay)
+        }
+        name.requestFocus()
     }
 
     private fun showNotice(lines: JSONArray) {
