@@ -23,16 +23,30 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
     @Volatile private var currentMapY = 0
     @Volatile private var internalReconnect = false
     @Volatile private var awaitingCharacterServerAuth = false
+    @Volatile private var awaitingGameServerLogin = false
 
     val connected: Boolean get() = tcp?.connected == true
 
     override fun onConnected() {
-        if (internalReconnect) {
-            internalReconnect = false
-            if (tcp?.sendMessage(Mir2OriginalProtocol.CM_ID_PASSWORD, body = "$loginId/$password") != true) {
-                listener.onError("选角服务器重认证发送失败")
+        when {
+            awaitingGameServerLogin -> {
+                // Delphi ClientGetStartPlay -> reconnect run server -> SendRunLogin.
+                awaitingGameServerLogin = false
+                val raw = "**$loginId/$selectedCharacterName/$certification/" +
+                    "${Mir2TcpConnection.CLIENT_VERSION}/${Mir2TcpConnection.RUN_LOGIN_CODE}"
+                if (tcp?.sendRaw(raw) != true) {
+                    listener.onError("游戏服务器登录握手发送失败")
+                    emit("enterGameResult", JSONObject().put("ok", false).put("error", "游戏服务器登录握手发送失败"))
+                }
             }
-        } else listener.onConnected()
+            internalReconnect -> {
+                internalReconnect = false
+                if (tcp?.sendMessage(Mir2OriginalProtocol.CM_ID_PASSWORD, body = "$loginId/$password") != true) {
+                    listener.onError("选角服务器重认证发送失败")
+                }
+            }
+            else -> listener.onConnected()
+        }
     }
 
     override fun onMessage(
@@ -115,11 +129,32 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 emit("deleteCharacterResult", JSONObject().put("ok", false))
             }
             Mir2OriginalProtocol.SM_START_PLAY -> {
-                val raw = "**$loginId/$selectedCharacterName/$certification/" +
-                    "${Mir2TcpConnection.CLIENT_VERSION}/${Mir2TcpConnection.RUN_LOGIN_CODE}"
-                if (tcp?.sendRaw(raw) != true) {
-                    emit("enterGameResult", JSONObject().put("ok", false).put("error", "进入游戏握手发送失败"))
+                val endpoint = try { parseRunServerEndpoint(body) } catch (e: Exception) {
+                    emit("enterGameResult", JSONObject().put("ok", false)
+                        .put("error", e.message ?: "游戏服务器地址无效"))
+                    return
                 }
+                // Original Delphi flow does not send the run-login packet to the
+                // character server. It closes that socket, connects to the run
+                // server, then sends the raw '**account/character/cert/version/code'.
+                awaitingCharacterServerAuth = false
+                internalReconnect = false
+                awaitingGameServerLogin = true
+                val active = tcp ?: run {
+                    awaitingGameServerLogin = false
+                    listener.onError("游戏服务器连接对象不存在")
+                    return
+                }
+                Thread({
+                    try {
+                        active.connect(endpoint.first, endpoint.second)
+                    } catch (e: Exception) {
+                        awaitingGameServerLogin = false
+                        emit("enterGameResult", JSONObject().put("ok", false)
+                            .put("error", e.message ?: "连接游戏服务器失败"))
+                        listener.onError(e.message ?: "连接游戏服务器失败")
+                    }
+                }, "mir2-run-server-reconnect").apply { isDaemon = true; start() }
             }
             Mir2OriginalProtocol.SM_START_FAIL -> {
                 emit("enterGameResult", JSONObject().put("ok", false).put("error", "服务器满员"))
@@ -272,6 +307,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
         tcp = null
         internalReconnect = false
         awaitingCharacterServerAuth = false
+        awaitingGameServerLogin = false
     }
 
     /** Delphi TShortString layout: byte[0]=byte length, then GBK bytes, zero padded. */
@@ -320,6 +356,18 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
     }
 
     companion object {
+        /** SM_STARTPLAY body is DecodeString(host + '/' + port), per Delphi ClientGetStartPlay. */
+        fun parseRunServerEndpoint(body: String): Pair<String, Int> {
+            val parts = body.split('/')
+            require(parts.size >= 2) { "进入游戏响应缺少服务器地址或端口" }
+            val host = parts[0].trim()
+            val port = parts[1].trim().toIntOrNull()
+            require(host.isNotBlank() && port != null && port in 1..65535) {
+                "游戏服务器地址或端口无效"
+            }
+            return host to port
+        }
+
         fun parseAddress(value: String): Pair<String, Int> {
             var address = value.trim().removePrefix("tcp://").removePrefix("http://")
                 .removePrefix("https://").trimEnd('/')
