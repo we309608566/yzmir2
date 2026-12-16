@@ -9,8 +9,8 @@ android {
         applicationId = "com.mir2.android"
         minSdk = 23
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.0.13"
+        versionCode = 14
+        versionName = "0.0.14"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
