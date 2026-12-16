@@ -1,17 +1,10 @@
 package com.example.mir2tester
 
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
-/** Native transport for jootm2's {type,...payload} JSON protocol. */
-class Mir2Connection(
-    private val listener: Listener
-) {
+/** Activity-facing adapter for the original MIR2 TCP protocol. JSON objects are local UI events only. */
+class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listener {
     interface Listener {
         fun onConnected()
         fun onDisconnected(reason: String)
@@ -19,59 +12,273 @@ class Mir2Connection(
         fun onError(reason: String)
     }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .pingInterval(25, TimeUnit.SECONDS)
-        .build()
+    @Volatile private var tcp: Mir2TcpConnection? = null
+    @Volatile private var loginId = ""
+    @Volatile private var password = ""
+    @Volatile private var certification = 0
+    @Volatile private var selectedCharacterName = ""
+    @Volatile private var selectedCharacterJob = 0
+    @Volatile private var currentMapName = ""
+    @Volatile private var currentMapX = 0
+    @Volatile private var currentMapY = 0
+    @Volatile private var internalReconnect = false
+    @Volatile private var awaitingCharacterServerAuth = false
 
-    @Volatile private var socket: WebSocket? = null
-    @Volatile var connected: Boolean = false
-        private set
+    val connected: Boolean get() = tcp?.connected == true
 
-    fun connect(serverHttpUrl: String) {
-        close()
-        val wsUrl = serverHttpUrl.trimEnd('/')
-            .replaceFirst("https://", "wss://")
-            .replaceFirst("http://", "ws://") + "/ws"
-        val request = Request.Builder().url(wsUrl).build()
-        socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                connected = true
-                listener.onConnected()
+    override fun onConnected() {
+        if (internalReconnect) {
+            internalReconnect = false
+            if (tcp?.sendMessage(Mir2OriginalProtocol.CM_ID_PASSWORD, body = "$loginId/$password") != true) {
+                listener.onError("选角服务器重认证发送失败")
+            }
+        } else listener.onConnected()
+    }
+
+    override fun onMessage(
+        message: Mir2OriginalProtocol.DefaultMessage,
+        body: String,
+        rawBody: ByteArray
+    ) {
+        when (message.ident) {
+            Mir2OriginalProtocol.SM_PASSWORD_FAIL,
+            Mir2OriginalProtocol.SM_CERTIFICATION_FAIL,
+            Mir2OriginalProtocol.SM_ID_NOT_FOUND -> {
+                val reason = when (message.recog) {
+                    -1 -> "密码错误"
+                    -2 -> "密码输入错误超过3次，账号暂时锁定"
+                    -3 -> "账号已经登录"
+                    -4 -> "付费账号服务失败"
+                    -5 -> "游戏账号已被禁止"
+                    else -> "账号不存在或认证失败"
+                }
+                emit("loginResult", JSONObject().put("ok", false).put("error", reason))
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                try {
-                    listener.onMessage(JSONObject(text))
-                } catch (e: Exception) {
-                    listener.onError("服务端返回了无法解析的 JSON：${e.message}")
+            Mir2OriginalProtocol.SM_PASS_OK_SELECT_SERVER -> {
+                if (awaitingCharacterServerAuth) {
+                    awaitingCharacterServerAuth = false
+                    tcp?.sendMessage(Mir2OriginalProtocol.CM_QUERY_CHR, body = "$loginId/$certification")
+                } else {
+                    emit("loginResult", JSONObject().put("ok", true).put("servers", parseServerList(body)))
                 }
             }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                connected = false
-                listener.onDisconnected(reason.ifBlank { "连接已关闭（$code）" })
+            Mir2OriginalProtocol.SM_SELECT_SERVER_OK -> {
+                val parts = body.split('/')
+                if (parts.size < 3) {
+                    listener.onError("选区响应格式错误：$body")
+                    return
+                }
+                val host = parts[0].trim()
+                val port = parts[1].toIntOrNull()
+                val cert = parts[2].toIntOrNull()
+                if (host.isBlank() || port == null || port !in 1..65535 || cert == null) {
+                    listener.onError("选区服务器地址或认证码无效")
+                    return
+                }
+                certification = cert
+                awaitingCharacterServerAuth = true
+                internalReconnect = true
+                Thread({
+                    try {
+                        tcp?.connect(host, port)
+                    } catch (e: Exception) {
+                        internalReconnect = false
+                        awaitingCharacterServerAuth = false
+                        listener.onError(e.message ?: "连接选角服务器失败")
+                    }
+                }, "mir2-select-server-reconnect").apply { isDaemon = true; start() }
             }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                connected = false
-                listener.onError(t.message ?: "WebSocket 连接失败")
+            Mir2OriginalProtocol.SM_QUERY_CHR -> {
+                emit("characterList", JSONObject().put("characters", parseCharacters(body)))
             }
-        })
+            Mir2OriginalProtocol.SM_QUERY_CHR_FAIL -> {
+                emit("characterList", JSONObject().put("characters", JSONArray()))
+            }
+            Mir2OriginalProtocol.SM_NEW_CHR_SUCCESS,
+            Mir2OriginalProtocol.SM_DEL_CHR_SUCCESS -> {
+                tcp?.sendMessage(Mir2OriginalProtocol.CM_QUERY_CHR, body = "$loginId/$certification")
+            }
+            Mir2OriginalProtocol.SM_NEW_CHR_FAIL -> {
+                val reason = when (message.recog) {
+                    0 -> "角色名称不合法"
+                    2 -> "角色名称已被使用"
+                    3 -> "最多创建两个角色"
+                    4 -> "创建角色失败"
+                    else -> "创建角色失败（\${message.recog}）"
+                }
+                emit("createCharacterResult", JSONObject().put("ok", false).put("error", reason))
+            }
+            Mir2OriginalProtocol.SM_DEL_CHR_FAIL -> {
+                emit("deleteCharacterResult", JSONObject().put("ok", false))
+            }
+            Mir2OriginalProtocol.SM_START_PLAY -> {
+                val raw = "**$loginId/$selectedCharacterName/$certification/" +
+                    "\${Mir2TcpConnection.CLIENT_VERSION}/\${Mir2TcpConnection.RUN_LOGIN_CODE}"
+                if (tcp?.sendRaw(raw) != true) {
+                    emit("enterGameResult", JSONObject().put("ok", false).put("error", "进入游戏握手发送失败"))
+                }
+            }
+            Mir2OriginalProtocol.SM_START_FAIL -> {
+                emit("enterGameResult", JSONObject().put("ok", false).put("error", "服务器满员"))
+            }
+            Mir2OriginalProtocol.SM_SEND_NOTICE -> {
+                val lines = JSONArray()
+                body.split('\\n').filter { it.isNotBlank() }.forEach { lines.put(it) }
+                emit("notice", JSONObject().put("lines", lines))
+            }
+            Mir2OriginalProtocol.SM_NEW_MAP -> {
+                currentMapName = body
+                currentMapX = message.recog
+                currentMapY = message.param
+            }
+            Mir2OriginalProtocol.SM_LOGON -> {
+                val player = JSONObject()
+                    .put("name", selectedCharacterName)
+                    .put("job", selectedCharacterJob)
+                    .put("x", message.param)
+                    .put("y", message.tag)
+                    .put("direction", message.series and 0xff)
+                    .put("id", message.recog)
+                val map = JSONObject().put("name", currentMapName).put("x", currentMapX).put("y", currentMapY)
+                emit("enterGame", JSONObject().put("player", player).put("map", map)
+                    .put("rawLogonBodyLength", rawBody.size))
+            }
+            Mir2OriginalProtocol.SM_NEW_ID_SUCCESS -> emit("registerResult", JSONObject().put("ok", true))
+            Mir2OriginalProtocol.SM_NEW_ID_FAIL -> emit("registerResult", JSONObject().put("ok", false)
+                .put("error", when (message.recog) {
+                    0 -> "账号已存在"
+                    -2 -> "系统繁忙"
+                    else -> "账号包含非法字符或无法创建"
+                }))
+            Mir2OriginalProtocol.SM_CHANGE_PASSWORD_SUCCESS ->
+                emit("changePasswordResult", JSONObject().put("ok", true))
+            Mir2OriginalProtocol.SM_CHANGE_PASSWORD_FAIL ->
+                emit("changePasswordResult", JSONObject().put("ok", false)
+                    .put("error", when (message.recog) {
+                        -1 -> "原密码错误"
+                        -2 -> "两次新密码不一致"
+                        else -> "修改密码失败"
+                    }))
+            else -> emit("systemMessage", JSONObject().put("message",
+                "原版协议消息：ID=\${message.ident} 参数=\${message.recog}"))
+        }
     }
 
-    /** Sends the same message envelope as frontend/net/Connection.mjs. */
+    override fun onRawMessage(body: String) {
+        emit("systemMessage", JSONObject().put("message", body))
+    }
+    override fun onDisconnected(reason: String) = listener.onDisconnected(reason)
+    override fun onError(reason: String) = listener.onError(reason)
+
+    fun connect(serverAddress: String) {
+        val (host, port) = parseAddress(serverAddress)
+        close()
+        val connection = Mir2TcpConnection(this)
+        tcp = connection
+        Thread({
+            try { connection.connect(host, port) }
+            catch (e: Exception) { listener.onError(e.message ?: "TCP连接失败") }
+        }, "mir2-tcp-connect").apply { isDaemon = true; start() }
+    }
+
     fun send(type: String, payload: JSONObject = JSONObject()): Boolean {
-        val ws = socket ?: return false
-        if (!connected) return false
-        payload.put("type", type)
-        return ws.send(payload.toString())
+        val active = tcp ?: return false
+        return when (type) {
+            "login" -> {
+                loginId = payload.optString("username").lowercase()
+                password = payload.optString("password")
+                active.sendMessage(Mir2OriginalProtocol.CM_ID_PASSWORD, body = "$loginId/$password")
+            }
+            "selectServer" -> active.sendMessage(Mir2OriginalProtocol.CM_SELECT_SERVER, body = payload.optString("name"))
+            "listCharacters" -> active.sendMessage(Mir2OriginalProtocol.CM_QUERY_CHR, body = "$loginId/$certification")
+            "createCharacter" -> {
+                val name = payload.optString("name")
+                val hair = payload.optInt("hair", 1).coerceIn(1, 5)
+                val job = payload.optInt("job", 0).coerceIn(0, 2)
+                val sex = payload.optInt("sex", 0).coerceIn(0, 1)
+                selectedCharacterJob = job
+                active.sendMessage(Mir2OriginalProtocol.CM_NEW_CHR, body = "$loginId/$name/$hair/$job/$sex")
+            }
+            "deleteCharacter" -> active.sendMessage(Mir2OriginalProtocol.CM_DEL_CHR, body = payload.optString("name"))
+            "enterGame" -> {
+                selectedCharacterName = payload.optString("name")
+                active.sendMessage(Mir2OriginalProtocol.CM_SEL_CHR, body = "$loginId/$selectedCharacterName")
+            }
+            "noticeOk" -> active.sendMessage(Mir2OriginalProtocol.CM_LOGIN_NOTICE_OK)
+            "register" -> {
+                listener.onError("注册必须使用原版完整用户资料表单；简化注册已禁用")
+                false
+            }
+            "changePassword" -> active.sendMessage(Mir2OriginalProtocol.CM_CHANGE_PASSWORD,
+                body = payload.optString("username") + "\\t" +
+                    payload.optString("oldPassword") + "\\t" + payload.optString("newPassword"))
+            else -> {
+                listener.onError("未移植的原版客户端消息类型：$type")
+                false
+            }
+        }
     }
 
     fun close() {
-        connected = false
-        socket?.close(1000, "client close")
-        socket = null
+        tcp?.close()
+        tcp = null
+        internalReconnect = false
+        awaitingCharacterServerAuth = false
+    }
+
+    private fun parseServerList(body: String): JSONArray {
+        val result = JSONArray()
+        val parts = body.split('/')
+        var i = 0
+        while (i + 1 < parts.size && result.length() < 6) {
+            val name = parts[i].trim()
+            val status = parts[i + 1].toIntOrNull() ?: 0
+            if (name.isNotEmpty()) result.put(JSONObject().put("name", name).put("status", status))
+            i += 2
+        }
+        return result
+    }
+
+    private fun parseCharacters(body: String): JSONArray {
+        val result = JSONArray()
+        val parts = body.split('/')
+        var i = 0
+        while (i + 4 < parts.size && result.length() < 2) {
+            var name = parts[i]
+            val selected = name.startsWith("*")
+            if (selected) name = name.drop(1)
+            val job = parts[i + 1].toIntOrNull() ?: 0
+            val hair = parts[i + 2].toIntOrNull() ?: 0
+            val level = parts[i + 3].toIntOrNull() ?: 1
+            val sex = parts[i + 4].toIntOrNull() ?: 0
+            if (name.isNotBlank()) result.put(JSONObject().put("name", name).put("job", job)
+                .put("hair", hair).put("level", level).put("sex", sex).put("selected", selected))
+            i += 5
+        }
+        return result
+    }
+
+    private fun emit(type: String, payload: JSONObject) {
+        payload.put("type", type)
+        listener.onMessage(payload)
+    }
+
+    companion object {
+        fun parseAddress(value: String): Pair<String, Int> {
+            var address = value.trim().removePrefix("tcp://").removePrefix("http://")
+                .removePrefix("https://").trimEnd('/')
+            val split = address.lastIndexOf(':')
+            require(split > 0 && split < address.length - 1) {
+                "服务器地址格式应为 主机:端口，例如 192.168.1.10:7000"
+            }
+            val host = address.substring(0, split).trim().removePrefix("[").removeSuffix("]")
+            val port = address.substring(split + 1).toIntOrNull()
+                ?: throw IllegalArgumentException("服务器端口无效")
+            require(host.isNotBlank() && port in 1..65535) { "服务器地址或端口无效" }
+            return host to port
+        }
     }
 }
