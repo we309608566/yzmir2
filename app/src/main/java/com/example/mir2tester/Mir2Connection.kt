@@ -339,6 +339,17 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
         ) == true
     }
 
+    fun sendGameTurn(x: Int, y: Int, direction: Int): Boolean {
+        val packet = Mir2OriginalProtocol.turnMessage(x, y, direction)
+        return tcp?.sendMessage(
+            ident = packet.ident,
+            recog = packet.recog,
+            param = packet.param,
+            tag = packet.tag,
+            series = packet.series
+        ) == true
+    }
+
     fun close() {
         tcp?.close()
         tcp = null
