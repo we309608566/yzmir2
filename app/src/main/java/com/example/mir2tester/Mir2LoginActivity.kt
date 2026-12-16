@@ -609,25 +609,22 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val saved = loadLocalCharacters()
         val character = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }
             .firstOrNull { it.optString("name") == characterName }
-        val zoneNotice = zone.notice
-        AlertDialog.Builder(this)
-            .setTitle("游戏公告")
-            .setMessage(zoneNotice + "\n\n当前为本地模拟服务流程，不会连接真实服务器。")
-            .setCancelable(false)
-            .setPositiveButton("进入游戏") { _, _ ->
-                startActivity(Intent(this, Mir2GameActivity::class.java)
-                    .putExtra("mir2.character.name", characterName)
-                    .putExtra("mir2.character.job", job)
-                    .putExtra("mir2.player.x", zone.spawnX)
-                    .putExtra("mir2.player.y", zone.spawnY)
-                    .putExtra("mir2.player.direction", zone.direction)
-                    .putExtra("mir2.player.sex", character?.optInt("sex", 0) ?: 0)
-                    .putExtra("mir2.player.hair", character?.optInt("hair", 0) ?: 0)
-                    .putExtra("mir2.map.name", zone.mapName)
-                    .putExtra("mir2.mode", "single")
-                    .putExtra("mir2.account", account))
-            }
-            .show()
+        val noticeLines = JSONArray()
+            .put(zone.notice)
+            .put("当前为本地模拟服务流程，不会连接真实服务器。")
+        showNotice(noticeLines) {
+            startActivity(Intent(this, Mir2GameActivity::class.java)
+                .putExtra("mir2.character.name", characterName)
+                .putExtra("mir2.character.job", job)
+                .putExtra("mir2.player.x", zone.spawnX)
+                .putExtra("mir2.player.y", zone.spawnY)
+                .putExtra("mir2.player.direction", zone.direction)
+                .putExtra("mir2.player.sex", character?.optInt("sex", 0) ?: 0)
+                .putExtra("mir2.player.hair", character?.optInt("hair", 0) ?: 0)
+                .putExtra("mir2.map.name", zone.mapName)
+                .putExtra("mir2.mode", "single")
+                .putExtra("mir2.account", account))
+        }
     }
 
     private fun statusToast(message: String) {
@@ -1915,7 +1912,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     /** Original DMsgDlg tall notice: Prguse[380] with Prguse[361/362] OK states. */
-    private fun showNotice(lines: JSONArray) {
+    private fun showNotice(lines: JSONArray, onAcknowledged: (() -> Unit)? = null) {
         val assets = uiAssets ?: return
         val panel = try { assets.prgUse(380) } catch (_: Exception) { null }
         val ok = try { assets.prgUse(361) } catch (_: Exception) { null }
@@ -1978,8 +1975,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                                 event.x < v.width && event.y < v.height
                             if (inside) {
                                 parent.removeView(frame)
-                                connection.send("noticeOk", JSONObject().put("name", pendingName))
-                                status.text = "公告已确认，正在进入游戏…"
+                                if (onAcknowledged != null) {
+                                    onAcknowledged.invoke()
+                                } else {
+                                    connection.send("noticeOk", JSONObject().put("name", pendingName))
+                                    status.text = "公告已确认，正在进入游戏…"
+                                }
                             }
                             return@setOnTouchListener true
                         }
