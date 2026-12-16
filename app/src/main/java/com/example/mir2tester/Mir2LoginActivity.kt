@@ -1214,6 +1214,189 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
     }
 
+    private fun selectCharacterSlot(slot: Int) {
+        if (slot !in 0..1 || characters.optJSONObject(slot) == null || slot == selectedCharacterSlot) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val previous = characterVisuals.getOrNull(selectedCharacterSlot)
+        if (previous != null && !previous.freezeState) {
+            previous.freezing = true
+            previous.unfreezing = false
+            previous.animationIndex = 0
+            previous.animationTick = now
+        }
+        selectedCharacterSlot = slot
+        selectedName = characters.optJSONObject(slot)?.optString("name").orEmpty()
+        val current = characterVisuals[slot] ?: return
+        if (current.freezeState) {
+            current.unfreezing = true
+            current.freezing = false
+            current.animationIndex = 0
+            current.animationTick = now
+            current.darkLevel = 0
+        }
+        renderCharacterVisual(slot)
+    }
+
+    /** Delphi Update: freeze/unfreeze 50ms, selected idle 300ms, shade 25ms, effect 50ms. */
+    private fun updateCharacterAnimations() {
+        val now = android.os.SystemClock.uptimeMillis()
+        for (slot in 0..1) {
+            val state = characterVisuals[slot] ?: continue
+            if (state.darkLevel > 0 && now - state.darkTick > 25L) {
+                state.darkTick = now
+                state.darkLevel--
+            }
+            if (state.unfreezing) {
+                if (now - state.animationTick > 50L) {
+                    state.animationTick = now
+                    state.animationIndex++
+                    if (state.animationIndex >= 13) {
+                        state.unfreezing = false
+                        state.freezeState = false
+                        state.animationIndex = 0
+                    }
+                }
+            } else if (state.freezing) {
+                if (now - state.animationTick > 50L) {
+                    state.animationTick = now
+                    state.animationIndex++
+                    if (state.animationIndex >= 13) {
+                        state.freezing = false
+                        state.freezeState = true
+                        state.animationIndex = 0
+                    }
+                }
+            } else if (!state.freezeState && slot == selectedCharacterSlot &&
+                now - state.animationTick > 300L) {
+                state.animationTick = now
+                state.animationIndex = (state.animationIndex + 1) % 16
+            }
+            renderCharacterVisual(slot)
+        }
+        if (selectedCharacterSlot in 0..1 && characterVisuals[selectedCharacterSlot] != null &&
+            now - characterEffectTick > 50L) {
+            characterEffectTick = now
+            characterEffectIndex = (characterEffectIndex + 1) % 14
+            renderCharacterVisual(selectedCharacterSlot)
+        }
+    }
+
+    private fun startCharacterAnimationLoop() {
+        characterAnimationRunnable?.let { characterAnimationHandler.removeCallbacks(it) }
+        val task = object : Runnable {
+            override fun run() {
+                val canvas = characterCanvas
+                if (canvas == null || canvas.parent == null || isFinishing || isDestroyed) return
+                updateCharacterAnimations()
+                characterAnimationHandler.postDelayed(this, 50L)
+            }
+        }
+        characterAnimationRunnable = task
+        characterAnimationHandler.postDelayed(task, 50L)
+    }
+
+    private fun stopCharacterAnimationLoop() {
+        characterAnimationRunnable?.let { characterAnimationHandler.removeCallbacks(it) }
+        characterAnimationRunnable = null
+    }
+
+    private fun renderCharacterVisual(slot: Int) {
+        if (slot !in 0..1) return
+        val character = characters.optJSONObject(slot) ?: return
+        val state = characterVisuals[slot] ?: return
+        val sprite = state.sprite ?: return
+        val scale = characterCanvasScale
+        if (scale <= 0f) return
+        fun px(v: Int) = (v * scale).toInt()
+        val job = character.optInt("job", 0).coerceIn(0, 2)
+        val sex = character.optInt("sex", 0).coerceIn(0, 1)
+        val standing = !state.freezeState && !state.unfreezing && !state.freezing
+        val baseX: Int
+        val baseY: Int
+        val imageIndex: Int
+        when {
+            state.freezeState || state.freezing -> {
+                val frame = if (state.freezing) 12 - state.animationIndex else 0
+                imageIndex = 60 + job * 40 + sex * 120 + frame
+                val position = characterSlotPosition(job, sex, slot, false)
+                baseX = position.first
+                baseY = position.second
+            }
+            state.unfreezing -> {
+                imageIndex = 60 + job * 40 + sex * 120 + state.animationIndex
+                val position = characterSlotPosition(job, sex, slot, false)
+                baseX = position.first
+                baseY = position.second
+            }
+            slot == selectedCharacterSlot -> {
+                imageIndex = 40 + job * 40 + sex * 120 + (state.animationIndex % 16)
+                val position = characterSlotPosition(job, sex, slot, true)
+                baseX = position.first
+                baseY = position.second
+            }
+            else -> {
+                imageIndex = 60 + job * 40 + sex * 120
+                val position = characterSlotPosition(job, sex, slot, false)
+                baseX = position.first
+                baseY = position.second
+            }
+        }
+        val bitmap = try { uiAssets?.chrSel(imageIndex) } catch (_: Exception) { null }
+        if (bitmap == null) {
+            sprite.visibility = View.GONE
+            state.shade?.visibility = View.GONE
+            state.effect?.visibility = View.GONE
+            return
+        }
+        sprite.visibility = View.VISIBLE
+        sprite.setImageBitmap(bitmap)
+        sprite.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(baseX); topMargin = px(baseY)
+        }
+
+        val shade = state.shade
+        if (shade != null) {
+            val alpha = if (standing && slot == selectedCharacterSlot)
+                (state.darkLevel / 30f).coerceIn(0f, 1f) else 0f
+            shade.visibility = if (alpha > 0f) View.VISIBLE else View.GONE
+            shade.alpha = alpha
+            shade.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(baseX); topMargin = px(baseY)
+            }
+        }
+
+        val effect = state.effect
+        if (effect != null && state.unfreezing) {
+            val effectBitmap = try { uiAssets?.chrSel(4 + characterEffectIndex) } catch (_: Exception) { null }
+            if (effectBitmap != null) {
+                effect.visibility = View.VISIBLE
+                effect.setImageBitmap(effectBitmap)
+                val effectX = if (slot == 0) 90 else 430
+                val effectY = if (slot == 0) 58 else 60
+                effect.layoutParams = FrameLayout.LayoutParams(px(effectBitmap.width), px(effectBitmap.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(effectX); topMargin = px(effectY)
+                }
+            } else effect.visibility = View.GONE
+        } else effect?.visibility = View.GONE
+    }
+
+    private fun characterSlotPosition(job: Int, sex: Int, slot: Int, standing: Boolean): Pair<Int, Int> {
+        val positions = arrayOf(
+            arrayOf(71 to 52, 65 to 55),
+            arrayOf(77 to 46, 171 to 97),
+            arrayOf(85 to 63, 164 to 103)
+        )
+        var x = positions[job][sex].first
+        var y = positions[job][sex].second
+        if (standing && job == 1 && sex == 1) { x -= 30; y -= 14 }
+        if (standing && job == 2 && sex == 1) { x -= 23; y -= 20 }
+        if (slot == 1) { x += 340; y += 2 }
+        return x to y
+    }
+
     /** Delphi TDButton semantics: show the WIL frame only while pressed; click on release-inside. */
     private fun addOriginalPressButton(
         canvas: FrameLayout, imageIndex: Int, x: Int, y: Int, action: () -> Unit
