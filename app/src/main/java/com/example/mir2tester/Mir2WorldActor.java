@@ -33,7 +33,7 @@ public final class Mir2WorldActor {
         this.direction = direction & 7;
         if (name != null && !name.isEmpty()) this.name = name;
         if (action == 11 || action == 13 || action == 9) {
-            int steps = action == 13 ? 2 : 1;
+            int steps = action == 13 && race() == 0 ? 2 : 1;
             int dx = deltaX(this.direction);
             int dy = deltaY(this.direction);
             if (action == 9) { dx = -dx; dy = -dy; } // SM_BACKSTEP shifts opposite the facing direction.
