@@ -90,4 +90,20 @@ class Mir2OriginalProtocolTest {
         }
     }
 
+    @Test fun walkAndRunPacketsMatchDelphiActorSendMsgFieldOrder() {
+        val walk = Mir2OriginalProtocol.movementMessage(false, 321, 245, 7)
+        assertEquals(321, walk.recog)
+        assertEquals(Mir2OriginalProtocol.CM_WALK, walk.ident)
+        assertEquals(245, walk.param)
+        assertEquals(7, walk.tag)
+        assertEquals(0, walk.series)
+
+        val run = Mir2OriginalProtocol.movementMessage(true, 322, 246, 9)
+        assertEquals(322, run.recog)
+        assertEquals(Mir2OriginalProtocol.CM_RUN, run.ident)
+        assertEquals(246, run.param)
+        assertEquals(7, run.tag)
+        assertEquals(0, run.series)
+    }
+
 }
