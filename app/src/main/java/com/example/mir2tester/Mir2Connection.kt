@@ -324,7 +324,6 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
         tcp?.close()
         tcp = null
         internalReconnect = false
-        awaitingCharacterServerAuth = false
         awaitingGameServerLogin = false
     }
 
