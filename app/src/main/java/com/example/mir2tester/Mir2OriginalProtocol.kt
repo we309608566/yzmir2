@@ -251,10 +251,15 @@ object Mir2OriginalProtocol {
     const val SM_CERTIFICATION_FAIL = 501
     const val SM_ID_NOT_FOUND = 502
     const val SM_SEND_NOTICE = 658
+    const val SM_THROW = 5
+    const val SM_RUSH = 6
+    const val SM_RUSH_KUNG = 7
+    const val SM_FIRE_HIT = 8
     const val SM_BACKSTEP = 9
     const val SM_TURN = 10
     const val SM_WALK = 11
     const val SM_RUN = 13
+    const val SM_SIT_DOWN = 12
     const val SM_HIT = 14
     const val SM_HEAVY_HIT = 15
     const val SM_BIG_HIT = 16
