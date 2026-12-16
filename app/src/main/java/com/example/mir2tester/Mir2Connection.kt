@@ -205,6 +205,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             "deleteCharacter" -> active.sendMessage(Mir2OriginalProtocol.CM_DEL_CHR, body = payload.optString("name"))
             "enterGame" -> {
                 selectedCharacterName = payload.optString("name")
+                selectedCharacterJob = payload.optInt("job", 0).coerceIn(0, 2)
                 active.sendMessage(Mir2OriginalProtocol.CM_SEL_CHR, body = "$loginId/$selectedCharacterName")
             }
             "noticeOk" -> active.sendMessage(Mir2OriginalProtocol.CM_LOGIN_NOTICE_OK)
