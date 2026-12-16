@@ -737,7 +737,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 setBackgroundColor(Color.TRANSPARENT)
                 isClickable = true
                 setOnClickListener {
-                    if (onLocalServerSelected != null) showLocalLogin() else finish()
+                    serverChosen = false
+                    if (onLocalServerSelected != null) showLocalLogin() else showLogin()
                 }
             }
             canvas.addView(closeHit, FrameLayout.LayoutParams(px(24), px(24),
