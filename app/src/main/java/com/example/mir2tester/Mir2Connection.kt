@@ -202,7 +202,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     .put("feature", feature)
                     .put("featureEx", featureEx)
                     .put("dress", dress)
-                    .put("hair", selectedCharacterHair)
+                    .put("hair", (feature ushr 16) and 0xff)
                     .put("weapon", (feature ushr 8) and 0xff)
                     .put("sex", selectedCharacterSex)
                 Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
