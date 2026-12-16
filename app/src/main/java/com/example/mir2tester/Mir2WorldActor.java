@@ -61,8 +61,9 @@ public final class Mir2WorldActor {
         this.actionStartedAt = now;
     }
 
-    synchronized void setAction(int action, long now) {
+    synchronized void setAction(int action, int direction, long now) {
         this.action = action;
+        this.direction = direction & 7;
         this.moving = false;
         this.actionStartedAt = now;
     }
