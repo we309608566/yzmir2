@@ -104,7 +104,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 check(accountPrefs.edit().putString(key, value).commit()) { "无法保存本地账号数据" }
             }
         })
-        showMainMenu()
+        // The original client opens directly into TLoginScene; do not insert
+        // a custom launcher/menu between startup and the account login scene.
+        showLogin()
     }
 
     override fun onResume() {
