@@ -142,6 +142,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     override fun onResume() {
         super.onResume()
+        if (permissionGatePassed && characterCanvas != null && serverChosen) startCharacterAnimationLoop()
         if (!permissionGatePassed && settingsPageLaunched) {
             settingsPageLaunched = false
             permissionRequestLaunched = false
@@ -748,6 +749,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Original Delphi login composition on a centered 800x600 logical UI canvas. */
     private fun showLogin() {
+        stopCharacterAnimationLoop()
+        characterCanvas = null
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val assets = uiAssets
         val bg = try { assets?.chrSel(22) } catch (_: Exception) { null }
@@ -1890,6 +1893,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             "enterGameResult" -> if (!message.optBoolean("ok")) status.text = "进入游戏失败：" + message.optString("error")
             "notice" -> showNotice(message.optJSONArray("lines") ?: JSONArray())
             "enterGame" -> {
+                stopCharacterAnimationLoop()
                 // Server has acknowledged entry: hand off to the native resource-backed game viewport.
                 val player = message.optJSONObject("player") ?: JSONObject()
                 val map = message.optJSONObject("map") ?: JSONObject()
@@ -1913,6 +1917,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Original LoginScene.OpenLoginDoor: ChrSel[23..32], 10 frames at 300ms, then fade. */
     private fun startLoginDoorAnimation() {
+        stopCharacterAnimationLoop()
+        characterCanvas = null
         doorRunnable?.let { doorHandler.removeCallbacks(it) }
         doorAnimationFinished = false
         pendingCharacterList = null
@@ -2047,6 +2053,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        stopCharacterAnimationLoop()
         doorRunnable?.let { doorHandler.removeCallbacks(it) }
         if (::connection.isInitialized) connection.close()
         Mir2GameSession.attach(null)
