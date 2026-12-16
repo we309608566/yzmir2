@@ -608,6 +608,7 @@ public final class Mir2GameView extends View {
         List<ActorDrawItem> actors = new ArrayList<>();
         actors.add(new ActorDrawItem(null, true, playerX, playerY));
         for (Mir2WorldActor actor : Mir2WorldState.snapshot()) {
+            prepareWorldActorMovement(actor);
             float ax = actor.renderX(now);
             float ay = actor.renderY(now);
             if (ax < left - 2 || ax > right + 2 || ay < top - 2 || ay > bottom + 2) continue;
@@ -634,6 +635,21 @@ public final class Mir2GameView extends View {
             }
         }
         while (actorIndex < actors.size()) drawActorItem(canvas, actors.get(actorIndex++), now);
+    }
+
+    private void prepareWorldActorMovement(Mir2WorldActor actor) {
+        if (actor.action != Mir2OriginalProtocol.SM_WALK &&
+            actor.action != Mir2OriginalProtocol.SM_RUN &&
+            actor.action != Mir2OriginalProtocol.SM_BACKSTEP) return;
+        if (actor.race() == 0) {
+            actor.setMoveDurationMs(actor.action == Mir2OriginalProtocol.SM_RUN ? 720L : 540L);
+            return;
+        }
+        Mir2MonsterActions.MonsterAction actions =
+            Mir2MonsterActions.forRace(actor.race(), actor.appearance());
+        if (actions != null && actions.walk != null && actions.walk.frame > 0) {
+            actor.setMoveDurationMs(Math.max(1, actions.walk.frame * actions.walk.frameTime));
+        }
     }
 
     private void drawActorItem(Canvas canvas, ActorDrawItem item, long now) {
@@ -749,10 +765,27 @@ public final class Mir2GameView extends View {
         int actionCode = actor.animationAction(now);
         Mir2MonsterActions.ActionInfo actionInfo = monsterActionInfo(actions, actionCode);
         if (actionInfo == null || actionInfo.frame <= 0) return;
-        boolean loop = actionCode == Mir2OriginalProtocol.SM_TURN ||
-            actionCode == Mir2OriginalProtocol.SM_WALK || actionCode == Mir2OriginalProtocol.SM_RUN;
-        int frame = Mir2MonsterActions.frameIndex(actionInfo, actor.direction, now,
-            actor.animationStartTime(now), loop);
+        boolean loop = actionInfo == actions.stand ||
+            actionCode == Mir2OriginalProtocol.SM_WALK ||
+            actionCode == Mir2OriginalProtocol.SM_RUN ||
+            actionCode == Mir2OriginalProtocol.SM_BACKSTEP ||
+            actionCode == Mir2OriginalProtocol.SM_ALIVE;
+        long actionStart = actor.animationStartTime(now);
+        boolean oneShot = actionCode == Mir2OriginalProtocol.SM_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_HEAVY_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_BIG_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_SPELL ||
+            actionCode == Mir2OriginalProtocol.SM_POWER_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_LONG_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_STRUCK;
+        if (oneShot && now - actionStart >= actionInfo.frame * actionInfo.frameTime) {
+            actor.setAction(Mir2OriginalProtocol.SM_TURN, now);
+            actionCode = Mir2OriginalProtocol.SM_TURN;
+            actionInfo = actions.stand;
+            actionStart = now;
+            loop = true;
+        }
+        int frame = Mir2MonsterActions.frameIndex(actionInfo, actor.direction, now, actionStart, loop);
         if (frame < 0) return;
         if (actionCode == Mir2OriginalProtocol.SM_WALK || actionCode == Mir2OriginalProtocol.SM_RUN) {
             actor.setMoveDurationMs(Math.max(1, actions.walk.frame * actions.walk.frameTime));
