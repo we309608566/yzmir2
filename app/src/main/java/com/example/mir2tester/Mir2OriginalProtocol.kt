@@ -194,15 +194,21 @@ object Mir2OriginalProtocol {
     const val CM_CHANGE_PASSWORD = 2003
     const val CM_UPDATE_USER = 2004
     const val CM_LOGIN_NOTICE_OK = 1018
+    const val CM_TURN = 3010
     const val CM_WALK = 3011
     const val CM_RUN = 3013
     const val CM_HIT = 3014
     const val CM_SPELL = 3017
+    const val CM_HORSE_RUN = 3035
 
     const val SM_CERTIFICATION_SUCCESS = 500
     const val SM_CERTIFICATION_FAIL = 501
     const val SM_ID_NOT_FOUND = 502
     const val SM_SEND_NOTICE = 658
+    const val SM_TURN = 10
+    const val SM_WALK = 11
+    const val SM_RUN = 13
+    const val SM_MOVE_FAIL = 28
     const val SM_LOGON = 50
     const val SM_NEW_MAP = 51
     const val SM_PASSWORD_FAIL = 503
