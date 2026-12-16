@@ -26,6 +26,12 @@ public final class Mir2GameSession {
         updateSequence++;
     }
 
+    public static synchronized void restorePredictedPlayer(int x, int y, int dir) {
+        playerX = x;
+        playerY = y;
+        direction = Math.max(0, Math.min(7, dir));
+    }
+
     public static synchronized void reportActionResult(boolean accepted) {
         lastActionAccepted = accepted;
         actionResultSequence++;
