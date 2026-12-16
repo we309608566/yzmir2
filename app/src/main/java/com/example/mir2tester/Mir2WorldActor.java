@@ -60,6 +60,12 @@ public final class Mir2WorldActor {
         this.actionStartedAt = now;
     }
 
+    synchronized void setAction(int action, long now) {
+        this.action = action;
+        this.moving = false;
+        this.actionStartedAt = now;
+    }
+
     public void setMoveDurationMs(long duration) {
         if (duration > 0) this.moveDurationMs = duration;
     }
