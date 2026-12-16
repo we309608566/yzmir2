@@ -126,6 +126,13 @@ class Mir2TcpConnection(
     }
 
     private fun dispatchPayload(payload: ByteArray) {
+        // The Delphi server sends action-lock replies (+GOOD/+FAIL) as raw
+        // control text inside the frame, not as 6-bit encoded game messages.
+        val controlText = String(payload, Mir2OriginalProtocol.legacyCharset).trim('\u0000', '\r', '\n', ' ')
+        if (controlText.startsWith("+GOOD") || controlText.startsWith("+FAIL")) {
+            listener.onRawMessage(controlText)
+            return
+        }
         val decoded = Mir2OriginalProtocol.decode6Bit(payload)
         if (decoded.isEmpty()) return
         val rawText = String(decoded, Mir2OriginalProtocol.legacyCharset)
