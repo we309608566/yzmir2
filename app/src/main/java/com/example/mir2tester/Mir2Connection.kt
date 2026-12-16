@@ -23,6 +23,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
     @Volatile private var currentMapName = ""
     @Volatile private var currentMapX = 0
     @Volatile private var currentMapY = 0
+    @Volatile private var pendingLogon: JSONObject? = null
     @Volatile private var internalReconnect = false
     @Volatile private var awaitingGameServerLogin = false
 
@@ -167,10 +168,11 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 emit("notice", JSONObject().put("lines", lines))
             }
             Mir2OriginalProtocol.SM_NEW_MAP -> {
-                currentMapName = body
+                currentMapName = body.trim('\u0000', '\r', '\n', ' ')
                 // Delphi SM_NEWMAP forwards Param as X and Tag as Y; Recog is not a coordinate.
                 currentMapX = message.param
                 currentMapY = message.tag
+                emitEnterGameIfReady()
             }
             Mir2OriginalProtocol.SM_TURN,
             Mir2OriginalProtocol.SM_WALK,
@@ -190,8 +192,6 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 val feature = logon.feature
                 val featureEx = logon.status
                 val dress = (feature ushr 24) and 0xff
-                val hair = selectedCharacterHair
-                val weapon = (feature ushr 8) and 0xff
                 val player = JSONObject()
                     .put("name", selectedCharacterName)
                     .put("job", selectedCharacterJob)
@@ -202,17 +202,17 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     .put("feature", feature)
                     .put("featureEx", featureEx)
                     .put("dress", dress)
-                    .put("hair", hair)
-                    .put("weapon", weapon)
+                    .put("hair", selectedCharacterHair)
+                    .put("weapon", (feature ushr 8) and 0xff)
                     .put("sex", selectedCharacterSex)
                 Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
                 // Delphi sends CM_QUERYBAGITEMS immediately after switching to stPlayGame.
                 tcp?.sendMessage(Mir2OriginalProtocol.CM_QUERY_BAG_ITEMS)
-                val map = JSONObject().put("name", currentMapName).put("x", currentMapX).put("y", currentMapY)
-                emit("enterGame", JSONObject().put("player", player).put("map", map)
+                pendingLogon = JSONObject().put("player", player)
                     .put("rawLogonBodyLength", rawBody.size)
                     .put("logonFlags", logon.tag1)
-                    .put("logonFlagsEx", logon.tag2))
+                    .put("logonFlagsEx", logon.tag2)
+                emitEnterGameIfReady()
             }
             Mir2OriginalProtocol.SM_NEW_ID_SUCCESS -> emit("registerResult", JSONObject().put("ok", true))
             Mir2OriginalProtocol.SM_NEW_ID_FAIL -> emit("registerResult", JSONObject().put("ok", false)
@@ -272,6 +272,10 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             "deleteCharacter" -> active.sendMessage(Mir2OriginalProtocol.CM_DEL_CHR, body = payload.optString("name"))
             "enterGame" -> {
+                pendingLogon = null
+                currentMapName = ""
+                currentMapX = 0
+                currentMapY = 0
                 selectedCharacterName = payload.optString("name")
                 selectedCharacterJob = payload.optInt("job", 0).coerceIn(0, 2)
                 selectedCharacterSex = payload.optInt("sex", 0).coerceIn(0, 1)
@@ -346,6 +350,15 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             i += 2
         }
         return result
+    }
+
+    /** Do not enter the viewport until both original SM_LOGON and SM_NEWMAP arrive. */
+    private fun emitEnterGameIfReady() {
+        val pending = pendingLogon ?: return
+        if (currentMapName.isBlank()) return
+        pendingLogon = null
+        val map = JSONObject().put("name", currentMapName).put("x", currentMapX).put("y", currentMapY)
+        emit("enterGame", pending.put("map", map))
     }
 
     private fun parseCharacters(body: String): JSONArray {
