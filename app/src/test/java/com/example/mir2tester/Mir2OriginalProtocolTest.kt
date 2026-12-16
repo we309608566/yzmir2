@@ -74,4 +74,20 @@ class Mir2OriginalProtocolTest {
         val frame = Mir2OriginalProtocol.formatServerFrame("payload".toByteArray())
         assertEquals("#payload!", String(frame, Charsets.US_ASCII))
     }
+    @Test fun startPlayEndpointUsesDecodedHostAndPort() {
+        assertEquals("192.168.1.20" to 7100,
+            Mir2Connection.parseRunServerEndpoint("192.168.1.20/7100"))
+        assertEquals("game.example.net" to 7000,
+            Mir2Connection.parseRunServerEndpoint("game.example.net/7000/"))
+    }
+
+    @Test fun malformedStartPlayEndpointIsRejected() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            Mir2Connection.parseRunServerEndpoint("only-host")
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            Mir2Connection.parseRunServerEndpoint("host/70000")
+        }
+    }
+
 }
