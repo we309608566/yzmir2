@@ -21,14 +21,18 @@ object Mir2LocalMockServer {
 
     data class Zone(
         val id: String, val name: String, val host: String, val port: Int,
-        val population: Int, val capacity: Int, val available: Boolean, val notice: String
+        val population: Int, val capacity: Int, val available: Boolean, val notice: String,
+        val mapName: String, val spawnX: Int, val spawnY: Int, val direction: Int
     )
 
     @Volatile private var storage: Mir2AccountStorage = Mir2MemoryAccountStorage()
     private val random = SecureRandom()
     private val zoneCatalog = listOf(
-        Zone("local-biqi-1", "东夷蛮荒一区", "127.0.0.1", 7000, 1, 500, true,
-            "本地模拟区服：角色与地图数据由客户端模拟服务提供。")
+        // Local test fixture: 0.map is the classic Bichon Province map.
+        // Spawn 140,240 is fixture data only; the real server remains authoritative.
+        Zone("local-biqi-1", "比奇模拟一区", "127.0.0.1", 7000, 1, 500, true,
+            "本地模拟区服：使用本机 0.map（比奇省）和测试出生点 140,240。",
+            "0", 140, 240, 4)
     )
 
     @Synchronized fun configure(accountStorage: Mir2AccountStorage) {
