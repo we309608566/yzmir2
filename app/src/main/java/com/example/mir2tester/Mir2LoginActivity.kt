@@ -557,6 +557,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Play the original ten ChrSel gate frames inside the shared 800x600 logical canvas. */
     private fun playStoneGateAnimation(characterName: String, job: Int) {
+        stopCharacterAnimationLoop()
+        characterCanvas = null
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
         if (background != null) {
@@ -567,6 +569,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             if (scale <= 0f) return@post
             fun px(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
+            loginCanvas = canvas
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
             val gate = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
             canvas.addView(gate, FrameLayout.LayoutParams(-1, -1))
