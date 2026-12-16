@@ -100,7 +100,11 @@ public final class Mir2WixWilReader {
                 throw new IOException("WZX offset outside WZL at image " + i + ": " + offset);
             else offsets[i] = (int) offset;
         }
-        return new Mir2WixWilReader(wzl, offsets, rgbaPalette.clone(), 16, true);
+        byte[] wzlPalette = rgbaPalette.clone();
+        // Shanda WZL's built-in 256-color palette uses opaque black at index 0;
+        // 16-bit WZL images retain their separate zero-pixel transparency rule.
+        wzlPalette[3] = (byte) 255;
+        return new Mir2WixWilReader(wzl, offsets, wzlPalette, 16, true);
     }
 
     private static Mir2WixWilReader openBuffer(byte[] wix, ByteBuffer wil, byte[] rgbaPalette) throws IOException {
