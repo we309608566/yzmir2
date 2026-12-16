@@ -7,6 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Mir2LocalMockServerTest {
+    @Test fun registersAccountAndAuthenticatesIt() {
+        val account = "test_user_42"
+        assertEquals(Mir2LocalMockServer.AccountResult.SUCCESS, Mir2LocalMockServer.register(account, "secret7"))
+        assertEquals(Mir2LocalMockServer.AuthResult.SUCCESS, Mir2LocalMockServer.authenticate(account, "secret7"))
+        assertEquals(Mir2LocalMockServer.AccountResult.ALREADY_EXISTS, Mir2LocalMockServer.register(account, "secret7"))
+    }
+
+    @Test fun changesPasswordOnlyAfterOldPasswordValidation() {
+        val account = "change_user_42"
+        assertEquals(Mir2LocalMockServer.AccountResult.SUCCESS, Mir2LocalMockServer.register(account, "oldpass"))
+        assertEquals(
+            Mir2LocalMockServer.AccountResult.WRONG_OLD_PASSWORD,
+            Mir2LocalMockServer.changePassword(account, "incorrect", "newpass")
+        )
+        assertEquals(
+            Mir2LocalMockServer.AccountResult.SUCCESS,
+            Mir2LocalMockServer.changePassword(account, "oldpass", "newpass")
+        )
+        assertEquals(Mir2LocalMockServer.AuthResult.SUCCESS, Mir2LocalMockServer.authenticate(account, "newpass"))
+    }
+
     @Test fun acceptsSeededDemoAccount() {
         assertEquals(
             Mir2LocalMockServer.AuthResult.SUCCESS,
