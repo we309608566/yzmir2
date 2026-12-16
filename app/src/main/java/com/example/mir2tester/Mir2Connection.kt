@@ -183,30 +183,51 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 emit("notice", JSONObject().put("lines", lines))
             }
             Mir2OriginalProtocol.SM_NEW_MAP -> {
+                Mir2WorldState.clear()
                 currentMapName = body.trim('\u0000', '\r', '\n', ' ')
                 // Delphi SM_NEWMAP forwards Param as X and Tag as Y; Recog is not a coordinate.
                 currentMapX = message.param
                 currentMapY = message.tag
                 emitEnterGameIfReady()
             }
-            Mir2OriginalProtocol.SM_TURN,
+            Mir2OriginalProtocol.SM_TURN -> {
+                if (message.recog == Mir2GameSession.playerId) {
+                    Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
+                } else {
+                    val desc = Mir2OriginalProtocol.decodeCharacterDescriptor(rawBody)
+                    if (desc != null) Mir2WorldState.update(message.recog, message.param, message.tag,
+                        message.series and 0xff, desc.feature, desc.status, desc.name,
+                        Mir2OriginalProtocol.SM_TURN)
+                }
+            }
             Mir2OriginalProtocol.SM_MOVE_FAIL -> {
-                // Delphi applies SM_TURN corrections to the local actor; SM_MOVEFAIL
-                // is converted to a turn by ActionFailed.
+                // Delphi ActionFailed corrects only the local actor.
                 Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
             }
             Mir2OriginalProtocol.SM_WALK,
-            Mir2OriginalProtocol.SM_RUN -> {
-                // The Delphi client does not enqueue its own echoed walk/run packets.
-                // Other actors are handled by the world-actor pipeline.
+            Mir2OriginalProtocol.SM_RUN,
+            Mir2OriginalProtocol.SM_BACKSTEP -> {
+                // Delphi ignores echoed self walk/run packets; other actors receive TCharDesc.
                 if (message.recog != Mir2GameSession.playerId) {
-                    emit("worldActorMove", JSONObject()
-                        .put("id", message.recog)
-                        .put("x", message.param)
-                        .put("y", message.tag)
-                        .put("direction", message.series and 0xff)
-                        .put("action", message.ident))
+                    val desc = Mir2OriginalProtocol.decodeCharacterDescriptor(rawBody)
+                    if (desc != null) Mir2WorldState.update(message.recog, message.param, message.tag,
+                        message.series and 0xff, desc.feature, desc.status, desc.name,
+                        if (message.ident == Mir2OriginalProtocol.SM_BACKSTEP)
+                            Mir2OriginalProtocol.SM_WALK else message.ident)
                 }
+            }
+            Mir2OriginalProtocol.SM_HIDE -> Mir2WorldState.remove(message.recog)
+            Mir2OriginalProtocol.SM_FEATURE_CHANGED -> {
+                val desc = Mir2OriginalProtocol.decodeCharacterDescriptor(rawBody)
+                if (desc != null) Mir2WorldState.updateFeature(message.recog, desc.feature, desc.status)
+            }
+            Mir2OriginalProtocol.SM_CHAR_STATUS_CHANGED -> {
+                val desc = Mir2OriginalProtocol.decodeCharacterDescriptor(rawBody)
+                if (desc != null) Mir2WorldState.updateStatus(message.recog, desc.feature)
+            }
+            Mir2OriginalProtocol.SM_USERNAME -> {
+                val name = Mir2OriginalProtocol.decodeString(rawBody).trim('\u0000', '\r', '\n', ' ', '/')
+                Mir2WorldState.updateName(message.recog, name)
             }
 
             Mir2OriginalProtocol.SM_LOGON -> {
