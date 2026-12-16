@@ -29,6 +29,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private lateinit var status: TextView
     private var loginCanvas: FrameLayout? = null
     private var pendingAccountPayload: JSONObject = JSONObject()
+    private var prefillAccountAfterLogin: String? = null
     private lateinit var username: EditText
     private lateinit var password: EditText
     private lateinit var serverAddress: EditText
@@ -759,6 +760,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 textSize = 12f
                 setPadding(px(3), 0, px(3), 0)
                 setBackgroundColor(Color.BLACK)
+                prefillAccountAfterLogin?.let {
+                    setText(it)
+                    prefillAccountAfterLogin = null
+                }
             }
             password = edit("密码").apply {
                 textSize = 12f
@@ -1488,10 +1493,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         when (message.optString("type")) {
             "registerResult" -> {
                 if (message.optBoolean("ok")) {
-                    val registeredAccount = account
+                    prefillAccountAfterLogin = account
                     showLogin()
-                    username.setText(registeredAccount)
-                    status.text = "账号注册成功，请牢记账号和密码。"
+                    statusToast("账号注册成功，请牢记账号和密码。")
                 } else {
                     showRegisterDialog(pendingAccountPayload)
                     status.text = "注册失败：" + message.optString("error", "未知错误")
@@ -1499,8 +1503,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             "changePasswordResult" -> {
                 showLogin()
-                status.text = if (message.optBoolean("ok")) "密码修改成功" else
-                    "密码修改失败：" + message.optString("error", "未知错误")
+                statusToast(if (message.optBoolean("ok")) "密码修改成功" else
+                    "密码修改失败：" + message.optString("error", "未知错误"))
             }
             "loginResult" -> {
                 if (message.optBoolean("ok")) {
