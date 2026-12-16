@@ -158,6 +158,16 @@ object Mir2OriginalProtocol {
             series = 0
         )
 
+    /** Local actor turn command, queued and animated before the server echoes it. */
+    fun turnMessage(x: Int, y: Int, direction: Int): DefaultMessage =
+        DefaultMessage(
+            recog = x,
+            ident = CM_TURN,
+            param = y,
+            tag = direction.coerceIn(0, 7),
+            series = 0
+        )
+
     fun encodeMessage(message: DefaultMessage): ByteArray {
         val raw = ByteBuffer.allocate(DEFAULT_MESSAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(message.recog)
