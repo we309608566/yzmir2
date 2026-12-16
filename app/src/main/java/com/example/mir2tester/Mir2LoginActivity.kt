@@ -585,6 +585,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     /** Server selection: original 800x600 client canvas; button coordinates are main-form absolute coordinates from FState.pas. */
+    /** Delphi TLoginScene server overlay: Prguse[256], six server rows, baked close-X hit area. */
     private fun showServerSelection(onLocalServerSelected: ((Mir2LocalMockServer.Zone) -> Unit)? = null) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
@@ -595,15 +596,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
-            // Original ten-anniversary selection stone slab is Prguse2[256];
-            // ui3[0] is the verified alternate slab. Never borrow Prguse login frames.
-            val panelBitmap = try { uiAssets?.prgUse2(256) } catch (_: Exception) {
-                try { uiAssets?.ui3(0) } catch (_: Exception) { null }
-            }
+            val panelBitmap = try { uiAssets?.prgUse(256) } catch (_: Exception) { null }
             if (panelBitmap == null) {
                 canvas.addView(TextView(this).apply {
-                    text = "原版选区石板未加载：请检查 Prguse2.wil/.wix（索引256）或 ui3.wil/.wix（索引0）。"
-                    gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f
+                    text = "原版选区面板缺失：Prguse[256]。未使用替代素材。"
+                    gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f * scale
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
             }
@@ -611,105 +608,98 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val panelY = (600 - panelBitmap.height) / 2
             canvas.addView(ImageView(this).apply {
                 setImageBitmap(panelBitmap); scaleType = ImageView.ScaleType.FIT_XY
-            }, FrameLayout.LayoutParams(px(panelBitmap.width), px(panelBitmap.height), Gravity.TOP or Gravity.LEFT).apply {
+            }, FrameLayout.LayoutParams(px(panelBitmap.width), px(panelBitmap.height),
+                Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = px(panelX); topMargin = px(panelY)
             })
 
-            // Delphi FState.pas assigns these positions on the 800x600 main form, not relative to the panel bitmap.
-            val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
             val localZones = if (onLocalServerSelected != null) Mir2LocalMockServer.servers() else emptyList()
             val activeServerCount = if (onLocalServerSelected != null) localZones.size else 1
-            for (i in 0 until activeServerCount) {
-                val bmp = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null }
-                val pressedBmp = try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
-                val (x, y) = positions[i]
-                if (bmp == null || pressedBmp == null) {
-                    canvas.addView(TextView(this).apply {
-                        text = "原版区服按钮素材缺失：Prguse2[286/287]。未使用替代素材。"
-                        gravity = Gravity.CENTER
-                        setTextColor(Color.WHITE)
-                        textSize = 15f * scale
-                    }, FrameLayout.LayoutParams(-1, -1))
-                    return@post
-                }
-                val button = FrameLayout(this)
-                button.addView(ImageView(this).apply {
-                    setImageBitmap(bmp); scaleType = ImageView.ScaleType.FIT_XY
-                }, FrameLayout.LayoutParams(-1, -1))
-                button.addView(TextView(this).apply {
-                    val zone = localZones.getOrNull(i)
-                    text = if (zone != null) zone.name + "  " + zone.population + "/" + zone.capacity else "东夷蛮荒一区"
-                    gravity = Gravity.CENTER
-                    textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
-                }, FrameLayout.LayoutParams(-1, -1))
-                button.setOnTouchListener { v, e ->
-                    when (e.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            v.alpha = 1f
-                            if (pressedBmp != null) (v as FrameLayout).let { container ->
-                                (container.getChildAt(0) as? ImageView)?.setImageBitmap(pressedBmp)
-                            }
-                        }
-                        android.view.MotionEvent.ACTION_UP -> {
-                            if (bmp != null) (v as FrameLayout).let { container ->
-                                (container.getChildAt(0) as? ImageView)?.setImageBitmap(bmp)
-                            }
-                            v.alpha = 1f
-                            // Match the visible button rectangle: releasing outside
-                            // its bounds cancels selection instead of firing a false hit.
-                            val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
-                            if (inside) {
-                                serverChosen = true
-                                if (onLocalServerSelected != null) {
-                                    val tappedZone = localZones.getOrNull(i)
-                                    if (tappedZone != null) onLocalServerSelected.invoke(tappedZone)
-                                }
-                                else connection.send("listCharacters")
-                            }
-                            return@setOnTouchListener true
-                        }
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            if (bmp != null) (v as FrameLayout).let { container ->
-                                (container.getChildAt(0) as? ImageView)?.setImageBitmap(bmp)
-                            }
-                            v.alpha = 1f
-                        }
-                    }
-                    true
-                }
-                val buttonWidth = bmp?.width ?: 260
-                val buttonHeight = bmp?.height ?: 56
-                canvas.addView(button, FrameLayout.LayoutParams(px(buttonWidth), px(buttonHeight), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(x); topMargin = px(y)
-                })
+            val rowTops = when (activeServerCount) {
+                1 -> listOf(204)
+                2 -> listOf(190, 235)
+                3 -> listOf(155, 197, 239)
+                else -> (0 until activeServerCount.coerceAtMost(6)).map { 130 + it * 42 }
             }
-
-            val closeBmp = try { uiAssets?.prgUse(64) } catch (_: Exception) { null }
-            if (closeBmp != null) {
-                val close = ImageButton(this).apply {
-                    setImageBitmap(closeBmp); scaleType = ImageView.ScaleType.FIT_XY
+            val buttonNormal = try { uiAssets?.prgUse(286) } catch (_: Exception) { null }
+            val buttonPressed = try { uiAssets?.prgUse(287) } catch (_: Exception) { null }
+            if (buttonNormal == null || buttonPressed == null) {
+                canvas.addView(TextView(this).apply {
+                    text = "原版区服按钮缺失：Prguse[286/287]。未使用替代素材。"
+                    gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f * scale
+                }, FrameLayout.LayoutParams(-1, -1))
+                return@post
+            }
+            val buttonWidth = 180
+            val buttonHeight = 35
+            val buttonX = panelX + (panelBitmap.width - buttonWidth) / 2
+            for (i in 0 until activeServerCount.coerceAtMost(6)) {
+                val zone = localZones.getOrNull(i)
+                val image = ImageView(this).apply {
+                    setImageBitmap(buttonNormal)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }
+                canvas.addView(image, FrameLayout.LayoutParams(px(buttonWidth), px(buttonHeight),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(buttonX); topMargin = px(panelY + rowTops[i])
+                })
+                val name = zone?.name ?: "区服列表待服务端下发"
+                val label = TextView(this).apply {
+                    text = if (zone != null) "$name  ${zone.population}/${zone.capacity}" else name
+                    gravity = Gravity.CENTER
+                    textSize = 11f * scale
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(2f * scale, scale, scale, Color.BLACK)
+                }
+                canvas.addView(label, FrameLayout.LayoutParams(px(buttonWidth), px(buttonHeight),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(buttonX); topMargin = px(panelY + rowTops[i])
+                })
+                val hit = View(this).apply {
                     setBackgroundColor(Color.TRANSPARENT)
-                    setOnTouchListener { v, e ->
-                        when (e.action) {
-                            android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.7f
+                    isClickable = true
+                    setOnTouchListener { v, event ->
+                        when (event.action) {
+                            android.view.MotionEvent.ACTION_DOWN -> image.setImageBitmap(buttonPressed)
                             android.view.MotionEvent.ACTION_UP -> {
-                                v.alpha = 1f
-                                val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
+                                image.setImageBitmap(buttonNormal)
+                                val inside = event.x >= 0f && event.y >= 0f &&
+                                    event.x < v.width && event.y < v.height
                                 if (inside) {
-                                    if (onLocalServerSelected != null) showLocalLogin() else finish()
+                                    serverChosen = true
+                                    if (onLocalServerSelected != null && zone != null) {
+                                        onLocalServerSelected.invoke(zone)
+                                    } else {
+                                        connection.send("selectServer", JSONObject().put("name", name))
+                                        connection.send("listCharacters")
+                                    }
                                 }
                                 return@setOnTouchListener true
                             }
-                            android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                            android.view.MotionEvent.ACTION_CANCEL -> image.setImageBitmap(buttonNormal)
                         }
                         true
                     }
                 }
-                canvas.addView(close, FrameLayout.LayoutParams(px(closeBmp.width), px(closeBmp.height), Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = px(448); topMargin = px(33)
+                canvas.addView(hit, FrameLayout.LayoutParams(px(buttonWidth), px(buttonHeight),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(buttonX); topMargin = px(panelY + rowTops[i])
                 })
             }
+
+            // The close X is baked into Prguse[256]; Delphi uses a transparent 24x24 hit target.
+            val closeHit = View(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                isClickable = true
+                setOnClickListener {
+                    if (onLocalServerSelected != null) showLocalLogin() else finish()
+                }
+            }
+            canvas.addView(closeHit, FrameLayout.LayoutParams(px(24), px(24),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + 244); topMargin = px(panelY + 26)
+            })
         }
     }
 
