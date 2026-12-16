@@ -1547,14 +1547,85 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
     }
 
+    /** Original DMsgDlg tall notice: Prguse[380] with Prguse[361/362] OK states. */
     private fun showNotice(lines: JSONArray) {
+        val assets = uiAssets ?: return
+        val panel = try { assets.prgUse(380) } catch (_: Exception) { null }
+        val ok = try { assets.prgUse(361) } catch (_: Exception) { null }
+        val okPressed = try { assets.prgUse(362) } catch (_: Exception) { null }
+        val parent = loginCanvas
+        if (panel == null || ok == null || okPressed == null || parent == null) {
+            statusToast("原版公告对话框素材缺失：Prguse[380/361/362]，未使用系统替代对话框")
+            return
+        }
         val message = (0 until lines.length()).joinToString("\n") { lines.optString(it) }
-        AlertDialog.Builder(this).setTitle("游戏公告")
-            .setMessage(message.ifBlank { "欢迎进入游戏" })
-            .setPositiveButton("确定") { _, _ ->
-                connection.send("noticeOk", JSONObject().put("name", pendingName))
-                status.text = "公告已确认，正在进入游戏…"
-            }.setCancelable(false).show()
+            .ifBlank { "欢迎进入游戏" }
+        parent.post {
+            val scale = minOf(parent.width / 800f, parent.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val frame = FrameLayout(this)
+            parent.addView(frame, FrameLayout.LayoutParams(-1, -1))
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            canvas.addView(View(this).apply {
+                setBackgroundColor(Color.BLACK)
+                alpha = 0.5f
+            }, FrameLayout.LayoutParams(-1, -1))
+            val panelX = (800 - panel.width) / 2
+            val panelY = (600 - panel.height) / 2
+            canvas.addView(ImageView(this).apply {
+                setImageBitmap(panel)
+                scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(px(panel.width), px(panel.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX); topMargin = px(panelY)
+            })
+            canvas.addView(TextView(this).apply {
+                text = message
+                setTextColor(Color.WHITE)
+                textSize = 12f * scale
+                gravity = Gravity.TOP or Gravity.LEFT
+                setLineSpacing(0f, 1f)
+                setShadowLayer(1.5f * scale, scale, scale, Color.BLACK)
+            }, FrameLayout.LayoutParams(px(panel.width - 46), px(panel.height - 82),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + 23); topMargin = px(panelY + 20)
+            })
+            val button = ImageView(this).apply {
+                setImageBitmap(ok)
+                scaleType = ImageView.ScaleType.FIT_XY
+            }
+            canvas.addView(button, FrameLayout.LayoutParams(px(ok.width), px(ok.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + 105); topMargin = px(panelY + 305)
+            })
+            val hit = View(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnTouchListener { v, event ->
+                    when (event.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> button.setImageBitmap(okPressed)
+                        android.view.MotionEvent.ACTION_UP -> {
+                            button.setImageBitmap(ok)
+                            val inside = event.x >= 0f && event.y >= 0f &&
+                                event.x < v.width && event.y < v.height
+                            if (inside) {
+                                parent.removeView(frame)
+                                connection.send("noticeOk", JSONObject().put("name", pendingName))
+                                status.text = "公告已确认，正在进入游戏…"
+                            }
+                            return@setOnTouchListener true
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> button.setImageBitmap(ok)
+                    }
+                    true
+                }
+            }
+            canvas.addView(hit, FrameLayout.LayoutParams(px(ok.width), px(ok.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + 105); topMargin = px(panelY + 305)
+            })
+        }
     }
 
     private fun showGame(snapshot: JSONObject) {
