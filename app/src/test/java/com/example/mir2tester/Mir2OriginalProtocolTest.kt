@@ -25,6 +25,27 @@ class Mir2OriginalProtocolTest {
         assertEquals(expected, Mir2OriginalProtocol.decodeMessage(encoded))
     }
 
+    @Test fun movementCommandsCarryTargetCoordinatesAndOriginalActionIds() {
+        val walk = Mir2OriginalProtocol.movementMessage(false, 10, 20, 3)
+        assertEquals(Mir2OriginalProtocol.CM_WALK, walk.ident)
+        assertEquals(10, walk.recog)
+        assertEquals(20, walk.param)
+        assertEquals(3, walk.tag)
+        assertEquals(0, walk.series)
+
+        val run = Mir2OriginalProtocol.movementMessage(true, 12, 22, 5)
+        assertEquals(Mir2OriginalProtocol.CM_RUN, run.ident)
+        assertEquals(12, run.recog)
+        assertEquals(22, run.param)
+        assertEquals(5, run.tag)
+
+        val turn = Mir2OriginalProtocol.turnMessage(10, 20, 7)
+        assertEquals(Mir2OriginalProtocol.CM_TURN, turn.ident)
+        assertEquals(10, turn.recog)
+        assertEquals(20, turn.param)
+        assertEquals(7, turn.tag)
+    }
+
     @Test fun gbkTextEncodingRoundTrips() {
         val value = "传奇登录"
         assertEquals(value, Mir2OriginalProtocol.decodeString(Mir2OriginalProtocol.encodeString(value)))
