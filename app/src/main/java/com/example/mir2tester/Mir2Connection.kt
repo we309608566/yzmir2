@@ -18,6 +18,8 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
     @Volatile private var certification = 0
     @Volatile private var selectedCharacterName = ""
     @Volatile private var selectedCharacterJob = 0
+    @Volatile private var selectedCharacterSex = 0
+    @Volatile private var selectedCharacterHair = 0
     @Volatile private var currentMapName = ""
     @Volatile private var currentMapX = 0
     @Volatile private var currentMapY = 0
@@ -166,8 +168,9 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             Mir2OriginalProtocol.SM_NEW_MAP -> {
                 currentMapName = body
-                currentMapX = message.recog
-                currentMapY = message.param
+                // Delphi SM_NEWMAP forwards Param as X and Tag as Y; Recog is not a coordinate.
+                currentMapX = message.param
+                currentMapY = message.tag
             }
             Mir2OriginalProtocol.SM_TURN,
             Mir2OriginalProtocol.SM_WALK,
@@ -177,19 +180,21 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
 
             Mir2OriginalProtocol.SM_LOGON -> {
-                val feature = if (rawBody.size >= 4)
-                    java.nio.ByteBuffer.wrap(rawBody, 0, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int else 0
-                val featureEx = if (rawBody.size >= 8)
-                    java.nio.ByteBuffer.wrap(rawBody, 4, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int else 0
-                val serverJob = if (rawBody.size >= 12)
-                    java.nio.ByteBuffer.wrap(rawBody, 8, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
-                        .coerceIn(0, 2) else selectedCharacterJob
+                // Delphi ClMain decodes TMessageBodyWL (16 bytes): Feature, Status,
+                // group flags and extension flags. Job/sex/hair are from selected character.
+                val logon = Mir2OriginalProtocol.decodeLogonBody(rawBody)
+                if (logon == null) {
+                    listener.onError("SM_LOGON 数据长度不足：需要 Delphi TMessageBodyWL 16 字节")
+                    return
+                }
+                val feature = logon.feature
+                val featureEx = logon.status
                 val dress = (feature ushr 24) and 0xff
-                val hair = (feature ushr 16) and 0xff
+                val hair = selectedCharacterHair
                 val weapon = (feature ushr 8) and 0xff
                 val player = JSONObject()
                     .put("name", selectedCharacterName)
-                    .put("job", serverJob)
+                    .put("job", selectedCharacterJob)
                     .put("x", message.param)
                     .put("y", message.tag)
                     .put("direction", message.series and 0xff)
@@ -199,11 +204,15 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     .put("dress", dress)
                     .put("hair", hair)
                     .put("weapon", weapon)
-                    .put("sex", hair and 1)
+                    .put("sex", selectedCharacterSex)
                 Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
+                // Delphi sends CM_QUERYBAGITEMS immediately after switching to stPlayGame.
+                tcp?.sendMessage(Mir2OriginalProtocol.CM_QUERY_BAG_ITEMS)
                 val map = JSONObject().put("name", currentMapName).put("x", currentMapX).put("y", currentMapY)
                 emit("enterGame", JSONObject().put("player", player).put("map", map)
-                    .put("rawLogonBodyLength", rawBody.size))
+                    .put("rawLogonBodyLength", rawBody.size)
+                    .put("logonFlags", logon.tag1)
+                    .put("logonFlagsEx", logon.tag2))
             }
             Mir2OriginalProtocol.SM_NEW_ID_SUCCESS -> emit("registerResult", JSONObject().put("ok", true))
             Mir2OriginalProtocol.SM_NEW_ID_FAIL -> emit("registerResult", JSONObject().put("ok", false)
@@ -265,6 +274,8 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             "enterGame" -> {
                 selectedCharacterName = payload.optString("name")
                 selectedCharacterJob = payload.optInt("job", 0).coerceIn(0, 2)
+                selectedCharacterSex = payload.optInt("sex", 0).coerceIn(0, 1)
+                selectedCharacterHair = payload.optInt("hair", 0).coerceAtLeast(0)
                 active.sendMessage(Mir2OriginalProtocol.CM_SEL_CHR, body = "$loginId/$selectedCharacterName")
             }
             "noticeOk" -> active.sendMessage(Mir2OriginalProtocol.CM_LOGIN_NOTICE_OK)
