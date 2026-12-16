@@ -106,4 +106,19 @@ class Mir2OriginalProtocolTest {
         assertEquals(0, run.series)
     }
 
+    @Test fun logonBodyMatchesDelphiTMessageBodyWL() {
+        val raw = java.nio.ByteBuffer.allocate(16)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x11223344)
+            .putInt(0x55667788)
+            .putInt(0x10203040)
+            .putInt(0x50607080)
+            .array()
+        assertEquals(
+            Mir2OriginalProtocol.LogonBody(0x11223344, 0x55667788, 0x10203040, 0x50607080),
+            Mir2OriginalProtocol.decodeLogonBody(raw)
+        )
+        assertEquals(null, Mir2OriginalProtocol.decodeLogonBody(raw.copyOf(15)))
+    }
+
 }
