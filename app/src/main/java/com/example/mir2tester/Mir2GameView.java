@@ -14,6 +14,10 @@ public final class Mir2GameView extends View {
     private final Runnable onExit;
     private final String characterName;
     private final int characterJob;
+    private final int serverSpawnX;
+    private final int serverSpawnY;
+    private final int serverDirection;
+    private final String serverMapName;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
@@ -41,11 +45,22 @@ public final class Mir2GameView extends View {
     }
 
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName, int characterJob) {
+        this(context, root, onExit, characterName, characterJob, -1, -1, 4, null);
+    }
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName,
+                        int characterJob, int serverSpawnX, int serverSpawnY,
+                        int serverDirection, String serverMapName) {
         super(context);
         this.root = root;
         this.onExit = onExit;
         this.characterName = characterName == null ? "" : characterName;
         this.characterJob = Math.max(0, Math.min(2, characterJob));
+        this.serverSpawnX = serverSpawnX;
+        this.serverSpawnY = serverSpawnY;
+        this.serverDirection = Math.max(0, Math.min(7, serverDirection));
+        this.serverMapName = serverMapName == null ? "" : serverMapName.trim();
+        this.facing = this.serverDirection;
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
         Thread loader = new Thread(this::loadResources, "mir2-resource-loader");
@@ -64,7 +79,13 @@ public final class Mir2GameView extends View {
         try {
             List<DocumentFile> files = new ArrayList<>();
             collect(root, files, 0);
-            DocumentFile mapFile = find(files, "0.map");
+            DocumentFile mapFile = null;
+            if (!serverMapName.isEmpty()) {
+                String requestedMap = serverMapName.toLowerCase(Locale.ROOT).endsWith(".map")
+                    ? serverMapName : serverMapName + ".map";
+                mapFile = find(files, requestedMap);
+            }
+            if (mapFile == null) mapFile = find(files, "0.map");
             if (mapFile == null) {
                 for (DocumentFile f : files) if (f.getName()!=null && f.getName().toLowerCase(Locale.ROOT).endsWith(".map")) { mapFile=f; break; }
             }
@@ -78,9 +99,12 @@ public final class Mir2GameView extends View {
             // entry point is (350,245), not the geometric map center (350,350).
             // Other maps retain a safe center-based fallback until their spawn
             // metadata is decoded from the original client configuration.
-            int spawnX = (loadedMap.width == 700 && loadedMap.height == 700) ? 350 : loadedMap.width / 2;
-            int spawnY = (loadedMap.width == 700 && loadedMap.height == 700) ? 245 : loadedMap.height / 2;
+            int defaultSpawnX = (loadedMap.width == 700 && loadedMap.height == 700) ? 350 : loadedMap.width / 2;
+            int defaultSpawnY = (loadedMap.width == 700 && loadedMap.height == 700) ? 245 : loadedMap.height / 2;
+            int spawnX = serverSpawnX >= 0 ? serverSpawnX : defaultSpawnX;
+            int spawnY = serverSpawnY >= 0 ? serverSpawnY : defaultSpawnY;
             float[] spawn = findNearestWalkable(loadedMap, spawnX, spawnY);
+            facing = serverDirection;
             playerX = spawn[0];
             playerY = spawn[1];
             tiles = openLibrary(files, "tiles");
