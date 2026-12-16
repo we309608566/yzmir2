@@ -897,6 +897,32 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
         val scale = canvas.width / 800f
         if (scale <= 0f) return
+        val previewHandler = Handler(mainLooper)
+        var previewFrame = 0
+        val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        canvas.addView(preview)
+        fun updateCreatePreview() {
+            val bitmap = try {
+                uiAssets?.chrSel(40 + selectedJob * 40 + selectedSex * 120 + previewFrame)
+            } catch (_: Exception) { null } ?: return
+            preview.setImageBitmap(bitmap)
+            val position = characterSlotPosition(selectedJob, selectedSex, slot, true)
+            preview.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(position.first); topMargin = px(position.second)
+            }
+        }
+        updateCreatePreview()
+        val previewAnimation = object : Runnable {
+            override fun run() {
+                if (preview.parent == null || isFinishing || isDestroyed) return
+                previewFrame = (previewFrame + 1) % 16
+                updateCreatePreview()
+                previewHandler.postDelayed(this, 300L)
+            }
+        }
+        previewHandler.postDelayed(previewAnimation, 300L)
+
         val overlay = FrameLayout(this)
         canvas.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         overlay.addView(ImageView(this).apply {
@@ -1571,22 +1597,27 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         // Delphi UI audit: jobs (47/92/137,156), sexes (92/137,230).
         addChoice(jobBmps[0]!!, highlightBmps[0]!!, 47, 156, true, jobHighlights, { selectedJob }) {
             selectedJob = 0
+            updateCreatePreview()
             jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
         addChoice(jobBmps[1]!!, highlightBmps[1]!!, 92, 156, false, jobHighlights, { selectedJob }) {
             selectedJob = 1
+            updateCreatePreview()
             jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
         addChoice(jobBmps[2]!!, highlightBmps[2]!!, 137, 156, false, jobHighlights, { selectedJob }) {
             selectedJob = 2
+            updateCreatePreview()
             jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 2) View.VISIBLE else View.GONE }
         }
         addChoice(sexBmps[0]!!, highlightBmps[3]!!, 92, 230, true, sexHighlights, { selectedSex }) {
             selectedSex = 0
+            updateCreatePreview()
             sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
         addChoice(sexBmps[1]!!, highlightBmps[4]!!, 137, 230, false, sexHighlights, { selectedSex }) {
             selectedSex = 1
+            updateCreatePreview()
             sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
 
@@ -1623,6 +1654,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val randomHair = java.util.Random().nextInt(5) + 1
             val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             input.hideSoftInputFromWindow(name.windowToken, 0)
+            previewHandler.removeCallbacks(previewAnimation)
+            canvas.removeView(preview)
             canvas.removeView(overlay)
             connection.send("createCharacter", JSONObject()
                 .put("name", characterName)
@@ -1634,6 +1667,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         addAction(closeBmp, 246, 30) {
             val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             input.hideSoftInputFromWindow(name.windowToken, 0)
+            previewHandler.removeCallbacks(previewAnimation)
+            canvas.removeView(preview)
             canvas.removeView(overlay)
         }
         name.requestFocus()
