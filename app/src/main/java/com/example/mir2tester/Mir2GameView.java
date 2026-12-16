@@ -804,7 +804,8 @@ public final class Mir2GameView extends View {
     private void drawMonsterWorldActor(Canvas c, Mir2WorldActor actor, long now) {
         int appearance = actor.appearance();
         int fileNumber = appearance / 10;
-        String key = fileNumber == 80 ? "dragon" : (fileNumber == 90 ? "effect" : "mon" + fileNumber);
+        // Delphi resource slot 0 is stored as Mon1.wzl/Mon1.wzx on disk.
+        String key = fileNumber == 80 ? "dragon" : (fileNumber == 90 ? "effect" : "mon" + (fileNumber + 1));
         Mir2MonsterActions.MonsterAction actions = Mir2MonsterActions.forRace(actor.race(), appearance);
         int actionCode = actor.animationAction(now);
         Mir2MonsterActions.ActionInfo actionInfo = monsterActionInfo(actions, actionCode);
@@ -820,9 +821,9 @@ public final class Mir2GameView extends View {
         ensureExtraLibrary(key);
         Mir2WixWilReader library = libraries.get(key);
         if (library == null && fileNumber != 0) {
-            ensureExtraLibrary("mon0");
-            library = libraries.get("mon0");
-            key = "mon0";
+            ensureExtraLibrary("mon1");
+            library = libraries.get("mon1");
+            key = "mon1";
         }
         if (library == null) return;
         int imageIndex = Mir2MonsterActions.getMonOffset(appearance) + frame;
