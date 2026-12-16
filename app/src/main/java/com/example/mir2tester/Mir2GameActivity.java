@@ -34,7 +34,12 @@ public final class Mir2GameActivity extends Activity {
         DocumentFile root = DocumentFile.fromFile(dir);
         String characterName = getIntent().getStringExtra("mir2.character.name");
         int characterJob = getIntent().getIntExtra("mir2.character.job", 0);
-        setContentView(new Mir2GameView(this, root, this::finish, characterName, characterJob));
+        int playerX = getIntent().getIntExtra("mir2.player.x", -1);
+        int playerY = getIntent().getIntExtra("mir2.player.y", -1);
+        int playerDirection = getIntent().getIntExtra("mir2.player.direction", 4);
+        String mapName = getIntent().getStringExtra("mir2.map.name");
+        setContentView(new Mir2GameView(this, root, this::finish, characterName, characterJob,
+            playerX, playerY, playerDirection, mapName));
     }
 
     private void showResourceError(String message) {
