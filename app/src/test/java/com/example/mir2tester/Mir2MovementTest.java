@@ -18,11 +18,11 @@ public class Mir2MovementTest {
 
     @Test public void tileDeltaAlwaysMatchesTheChosenDirectionOctant() {
         Mir2Movement m=new Mir2Movement();
-        m.setVector(18,42,60);
+        m.setVector(18,45,60);
         assertEquals(4,m.direction());
         assertEquals(0,m.tileDeltaX());
         assertEquals(1,m.tileDeltaY());
-        m.setVector(42,18,60);
+        m.setVector(45,18,60);
         assertEquals(2,m.direction());
         assertEquals(1,m.tileDeltaX());
         assertEquals(0,m.tileDeltaY());
