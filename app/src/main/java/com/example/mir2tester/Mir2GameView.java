@@ -183,27 +183,35 @@ public final class Mir2GameView extends View {
         return null;
     }
     private Mir2WixWilReader openLibrary(List<DocumentFile> files, String key) {
-        String wixName=key+".wix", wilName=key+".wil";
-        DocumentFile wix=find(files,wixName), wil=find(files,wilName);
-        if (wix==null || wil==null) return null;
+        // The 10th-anniversary client may ship WZL/WZX; prefer that native pair.
+        DocumentFile wzx=find(files,key+".wzx"), wzl=find(files,key+".wzl");
+        DocumentFile wix=find(files,key+".wix"), wil=find(files,key+".wil");
         try {
+            if (wzx!=null && wzl!=null) {
+                byte[] ix=readAll(wzx,32*1024*1024);
+                File dataPath=stageImageLibraryInCache(wzl,key,".wzl");
+                Mir2WixWilReader lib=Mir2WixWilReader.openWzlWzx(ix,dataPath,Mir2Palette.rgba());
+                libraries.put(key,lib);
+                return lib;
+            }
+            if (wix==null || wil==null) return null;
             byte[] ix=readAll(wix,32*1024*1024);
-            // DocumentFile URIs may be content:// SAF references; getUri().getPath()
-            // is not a filesystem path. Stage the selected WIL into app-private cache,
-            // then let the decoder memory-map that real file to avoid a full heap copy.
-            File wilPath=stageWilInCache(wil,key);
-            Mir2WixWilReader lib=Mir2WixWilReader.open(ix,wilPath,Mir2Palette.rgba());
+            // WIL is memory-mapped from app-private cache; SAF content:// paths
+            // are not filesystem paths and must be staged before mapping.
+            File dataPath=stageImageLibraryInCache(wil,key,".wil");
+            Mir2WixWilReader lib=Mir2WixWilReader.open(ix,dataPath,Mir2Palette.rgba());
             libraries.put(key,lib);
             return lib;
         } catch(Exception e) { status=key+" 素材库读取失败："+e.getMessage(); return null; }
     }
-    private File stageWilInCache(DocumentFile source,String key) throws IOException {
-        File dir=new File(getContext().getCacheDir(),"mir2-wil");
-        if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("无法创建 WIL 缓存目录");
+    private File stageImageLibraryInCache(DocumentFile source,String key,String extension) throws IOException {
+        File dir=new File(getContext().getCacheDir(),"mir2-image-libraries");
+        if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("无法创建图片资源缓存目录");
         long length=source.length();
         long modified=source.lastModified();
         String safeKey=key.replaceAll("[^A-Za-z0-9_-]","_");
-        File target=new File(dir,safeKey+"-"+length+"-"+modified+".wil");
+        String safeExt=extension.startsWith(".")?extension:"."+extension;
+        File target=new File(dir,safeKey+"-"+length+"-"+modified+safeExt);
         if(target.isFile() && (length<0 || target.length()==length)) return target;
         File temp=new File(dir,target.getName()+".part");
         try(InputStream in=getContext().getContentResolver().openInputStream(source.getUri());
@@ -214,17 +222,17 @@ public final class Mir2GameView extends View {
             int count;
             while((count=in.read(buffer))!=-1) {
                 copied+=count;
-                if(copied>Integer.MAX_VALUE) throw new IOException("WIL 文件超过 2GB 地址空间限制");
+                if(copied>Integer.MAX_VALUE) throw new IOException("图片资源超过 2GB 地址空间限制");
                 out.write(buffer,0,count);
             }
             out.flush();
-            if(length>=0 && copied!=length) throw new IOException("WIL 文件复制不完整："+copied+"/"+length);
+            if(length>=0 && copied!=length) throw new IOException("图片资源复制不完整："+copied+"/"+length);
         } catch(IOException e) {
             temp.delete();
             throw e;
         }
-        if(target.exists() && !target.delete()) { temp.delete(); throw new IOException("无法替换 WIL 缓存"); }
-        if(!temp.renameTo(target)) { temp.delete(); throw new IOException("无法完成 WIL 缓存写入"); }
+        if(target.exists() && !target.delete()) { temp.delete(); throw new IOException("无法替换图片资源缓存"); }
+        if(!temp.renameTo(target)) { temp.delete(); throw new IOException("无法完成图片资源缓存写入"); }
         return target;
     }
 
