@@ -135,13 +135,29 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 currentMapY = message.param
             }
             Mir2OriginalProtocol.SM_LOGON -> {
+                val feature = if (rawBody.size >= 4)
+                    java.nio.ByteBuffer.wrap(rawBody, 0, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int else 0
+                val featureEx = if (rawBody.size >= 8)
+                    java.nio.ByteBuffer.wrap(rawBody, 4, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int else 0
+                val serverJob = if (rawBody.size >= 12)
+                    java.nio.ByteBuffer.wrap(rawBody, 8, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+                        .coerceIn(0, 2) else selectedCharacterJob
+                val dress = (feature ushr 24) and 0xff
+                val hair = (feature ushr 16) and 0xff
+                val weapon = (feature ushr 8) and 0xff
                 val player = JSONObject()
                     .put("name", selectedCharacterName)
-                    .put("job", selectedCharacterJob)
+                    .put("job", serverJob)
                     .put("x", message.param)
                     .put("y", message.tag)
                     .put("direction", message.series and 0xff)
                     .put("id", message.recog)
+                    .put("feature", feature)
+                    .put("featureEx", featureEx)
+                    .put("dress", dress)
+                    .put("hair", hair)
+                    .put("weapon", weapon)
+                    .put("sex", hair and 1)
                 val map = JSONObject().put("name", currentMapName).put("x", currentMapX).put("y", currentMapY)
                 emit("enterGame", JSONObject().put("player", player).put("map", map)
                     .put("rawLogonBodyLength", rawBody.size))
