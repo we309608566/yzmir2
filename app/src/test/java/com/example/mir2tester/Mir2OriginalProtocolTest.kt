@@ -1,0 +1,77 @@
+package com.example.mir2tester
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class Mir2OriginalProtocolTest {
+    @Test fun matchesDelphiSixBitKnownAnswers() {
+        val p = Mir2OriginalProtocol
+        assertEquals("<<<<", String(p.encode6Bit(byteArrayOf(0, 0, 0)), Charsets.US_ASCII))
+        assertEquals("{{{{", String(p.encode6Bit(byteArrayOf(0xff.toByte(), 0xff.toByte(), 0xff.toByte())), Charsets.US_ASCII))
+        assertEquals("<<", String(p.encode6Bit(byteArrayOf(0)), Charsets.US_ASCII))
+        assertEquals("{l", String(p.encode6Bit(byteArrayOf(0xff.toByte())), Charsets.US_ASCII))
+        assertEquals("<<<", String(p.encode6Bit(byteArrayOf(0, 0)), Charsets.US_ASCII))
+        assertEquals("NBQhWBx", String(p.encode6Bit("Hello".toByteArray()), Charsets.US_ASCII))
+        assertArrayEquals("Hello".toByteArray(), p.decode6Bit("NBQhWBx".toByteArray(Charsets.US_ASCII)))
+    }
+
+    @Test fun defaultMessageUsesTwelveLittleEndianBytesAndSixteenWireChars() {
+        val expected = Mir2OriginalProtocol.DefaultMessage(1, 2, 3, 4, 5)
+        val encoded = Mir2OriginalProtocol.encodeMessage(expected)
+        assertEquals(16, encoded.size)
+        assertEquals(expected, Mir2OriginalProtocol.decodeMessage(encoded))
+    }
+
+    @Test fun gbkTextEncodingRoundTrips() {
+        val value = "传奇登录"
+        assertEquals(value, Mir2OriginalProtocol.decodeString(Mir2OriginalProtocol.encodeString(value)))
+    }
+
+    @Test fun scannerHandlesFragmentedFramesAndKeepAlive() {
+        val scanner = Mir2OriginalProtocol.FrameScanner()
+        val first = scanner.feed("#hello".toByteArray(Charsets.US_ASCII))
+        assertEquals(0, first.payloads.size)
+        assertEquals(6, scanner.pendingBytes())
+        val second = scanner.feed("*!#world!".toByteArray(Charsets.US_ASCII))
+        assertEquals(1, second.keepAliveCount)
+        assertEquals(2, second.payloads.size)
+        assertEquals("hello", String(second.payloads[0], Charsets.US_ASCII))
+        assertEquals("world", String(second.payloads[1], Charsets.US_ASCII))
+        assertEquals(0, scanner.pendingBytes())
+    }
+
+    @Test fun scannerStripsClientSequenceDigitOnlyWhenRequested() {
+        val scanner = Mir2OriginalProtocol.FrameScanner()
+        val batch = scanner.feed("#3payload!#server!".toByteArray(Charsets.US_ASCII), true)
+        assertEquals(listOf("3".toByteArray().toList()), batch.clientCodes.map { listOf(it) })
+        assertEquals(2, batch.payloads.size)
+        assertEquals("payload", String(batch.payloads[0], Charsets.US_ASCII))
+        assertEquals("server", String(batch.payloads[1], Charsets.US_ASCII))
+    }
+
+    @Test fun clientFrameSequenceCyclesOneThroughNine() {
+        var code = 1
+        val seen = mutableListOf<String>()
+        repeat(10) {
+            val (frame, next) = Mir2OriginalProtocol.formatClientFrame(byteArrayOf('x'.code.toByte()), code)
+            seen += String(frame, Charsets.US_ASCII)
+            code = next
+        }
+        assertEquals("#1x!", seen.first())
+        assertEquals("#9x!", seen[8])
+        assertEquals("#1x!", seen[9])
+    }
+
+    @Test fun invalidAndShortMessagesAreRejected() {
+        assertArrayEquals(ByteArray(0), Mir2OriginalProtocol.decode6Bit(byteArrayOf('<'.code.toByte(), 0x20)))
+        assertNull(Mir2OriginalProtocol.decodeMessage("short".toByteArray()))
+    }
+
+    @Test fun serverFrameHasNoClientSequenceDigit() {
+        val frame = Mir2OriginalProtocol.formatServerFrame("payload".toByteArray())
+        assertEquals("#payload!", String(frame, Charsets.US_ASCII))
+    }
+}
