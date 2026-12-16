@@ -891,15 +891,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     private fun showCharacters() {
         val entries = (0 until characters.length()).mapNotNull { characters.optJSONObject(it) }
+            .take(2)
         if (entries.none { it.optString("name") == selectedName }) {
             selectedName = entries.firstOrNull()?.optString("name").orEmpty()
         }
 
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val background = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
-        if (background != null) {
-            frame.background = BitmapDrawable(resources, background).apply { gravity = Gravity.FILL }
-        }
+        setContentView(frame)
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
             if (scale <= 0f) return@post
@@ -907,38 +905,99 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
-            val selected = entries.indexOfFirst { it.optString("name") == selectedName }
-            val character = entries.getOrNull(selected)
-            val job = character?.optInt("job", 0) ?: 0
-            val jobName = arrayOf("战士", "法师", "道士").getOrElse(job) { "战士" }
-            val sexName = if (character?.optInt("sex", 0) == 1) "女" else "男"
-            val label = TextView(this).apply {
-                text = if (character == null) "当前账号没有角色，请创建新角色"
-                    else character.optString("name") + "    " + jobName + "/" + sexName +
-                        "    等级 " + character.optInt("level", 1)
-                gravity = Gravity.CENTER
-                textSize = 18f * scale
-                setTextColor(Color.rgb(255, 226, 163))
-                setShadowLayer(4f * scale, scale, 2f * scale, Color.BLACK)
+            // Delphi TSelectChrScene paints Prguse[65] centered, then character
+            // sprites from ChrSel.wil, then names/level/job and UI controls.
+            val background = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
+            if (background != null) {
+                canvas.addView(ImageView(this).apply {
+                    setImageBitmap(background)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }, FrameLayout.LayoutParams(px(background.width), px(background.height),
+                    Gravity.CENTER))
             }
-            canvas.addView(label, FrameLayout.LayoutParams(px(430), px(44),
-                Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(185); topMargin = px(315)
-            })
 
-            addOriginalButton(canvas, uiAssets, 66, 134, 424, scale) {
-                if (entries.isNotEmpty()) {
-                    selectedName = entries[(selected - 1 + entries.size) % entries.size].optString("name")
+            fun addInfo(textValue: String, x: Int, y: Int, width: Int) {
+                canvas.addView(TextView(this).apply {
+                    text = textValue
+                    textSize = 13f * scale
+                    gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(1.5f * scale, scale, scale, Color.BLACK)
+                    setPadding(0, 0, 0, 0)
+                }, FrameLayout.LayoutParams(px(width), px(22), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(x); topMargin = px(y)
+                })
+            }
+
+            val selectedIndex = entries.indexOfFirst { it.optString("name") == selectedName }
+            val handler = android.os.Handler(mainLooper)
+            for (slot in 0..1) {
+                val character = entries.getOrNull(slot) ?: continue
+                val job = character.optInt("job", 0).coerceIn(0, 2)
+                val sex = character.optInt("sex", 0).coerceIn(0, 1)
+                val selected = slot == selectedIndex
+                val slotBase = when (job) {
+                    0 -> if (sex == 0) 71 to 52 else 65 to 55
+                    1 -> if (sex == 0) 77 to 46 else 171 to 97
+                    else -> if (sex == 0) 85 to 63 else 164 to 103
+                }
+                var drawX = slotBase.first + if (slot == 1) 340 else 0
+                var drawY = slotBase.second + if (slot == 1) 2 else 0
+                if (selected && job == 1 && sex == 1) drawX -= 30
+                if (selected && job == 2 && sex == 1) { drawX -= 23; drawY -= 20 }
+
+                val firstFrame = if (selected) 40 + job * 40 + sex * 120 else 60 + job * 40 + sex * 120
+                val sprite = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+                fun setSprite(index: Int) {
+                    val bitmap = try { uiAssets?.chrSel(index) } catch (_: Exception) { null } ?: return
+                    sprite.setImageBitmap(bitmap)
+                    sprite.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                        Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = px(drawX); topMargin = px(drawY)
+                    }
+                }
+                setSprite(firstFrame)
+                canvas.addView(sprite)
+                if (selected) {
+                    var animationFrame = 0
+                    val animation = object : Runnable {
+                        override fun run() {
+                            if (sprite.parent == null || isFinishing || isDestroyed) return
+                            setSprite(firstFrame + animationFrame)
+                            animationFrame = (animationFrame + 1) % 16
+                            handler.postDelayed(this, 300L)
+                        }
+                    }
+                    sprite.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) { handler.postDelayed(animation, 300L) }
+                        override fun onViewDetachedFromWindow(v: View) { handler.removeCallbacks(animation) }
+                    })
+                }
+
+                val textPositions = if (slot == 0)
+                    intArrayOf(136, 476, 136, 513, 136, 548)
+                else intArrayOf(586, 476, 666, 513, 638, 548)
+                addInfo(character.optString("name"), textPositions[0], textPositions[1], 150)
+                addInfo("等级 " + character.optInt("level", 1), textPositions[2], textPositions[3], 100)
+                addInfo(arrayOf("战士", "法师", "道士")[job], textPositions[4], textPositions[5], 100)
+            }
+
+            // Delphi's selection buttons are baked into Prguse[65]; only the
+            // pressed image is blitted over the background (FState / mirgo UI audit).
+            addOriginalPressButton(canvas, 66, 134, 454) {
+                entries.getOrNull(0)?.let {
+                    selectedName = it.optString("name")
                     showCharacters()
                 }
             }
-            addOriginalButton(canvas, uiAssets, 67, 602, 424, scale) {
-                if (entries.isNotEmpty()) {
-                    selectedName = entries[(selected + 1) % entries.size].optString("name")
+            addOriginalPressButton(canvas, 67, 685, 454) {
+                entries.getOrNull(1)?.let {
+                    selectedName = it.optString("name")
                     showCharacters()
                 }
             }
-            addOriginalButton(canvas, uiAssets, 68, 374, 427, scale) {
+            addOriginalPressButton(canvas, 68, 385, 456) {
+                val character = entries.getOrNull(selectedIndex)
                 if (character == null) statusToast("请先创建角色")
                 else {
                     pendingName = character.optString("name")
@@ -946,8 +1005,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     statusToast("正在请求进入游戏…")
                 }
             }
-            addOriginalButton(canvas, uiAssets, 69, 349, 467, scale) { showCreateDialog(canvas, entries) }
-            addOriginalButton(canvas, uiAssets, 70, 349, 505, scale) {
+            addOriginalPressButton(canvas, 69, 348, 486) { showCreateDialog(canvas, entries) }
+            addOriginalPressButton(canvas, 70, 347, 506) {
+                val character = entries.getOrNull(selectedIndex)
                 if (character == null) statusToast("没有可删除的角色")
                 else AlertDialog.Builder(this).setTitle("删除角色")
                     .setMessage("确定删除角色 ${character.optString("name")} 吗？此操作不可恢复。")
@@ -957,14 +1017,54 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         selectedName = ""
                     }.setNegativeButton("取消", null).show()
             }
-            addOriginalButton(canvas, uiAssets, 72, 349, 543, scale) {
+            addOriginalPressButton(canvas, 72, 379, 547) {
                 connection.close()
                 connectedServerUrl = ""
-                serverChosen = false
-                showMainMenu()
+                finish()
             }
         }
-        setContentView(frame)
+    }
+
+    /** Delphi TDButton semantics: show the WIL frame only while pressed; click on release-inside. */
+    private fun addOriginalPressButton(
+        canvas: FrameLayout, imageIndex: Int, x: Int, y: Int, action: () -> Unit
+    ) {
+        val bitmap = try { uiAssets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
+        val scale = minOf(canvas.width / 800f, canvas.height / 600f)
+        if (scale <= 0f) return
+        fun px(v: Int) = (v * scale).toInt()
+        val pressed = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
+            visibility = View.GONE
+            isClickable = false
+        }
+        canvas.addView(pressed, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(x); topMargin = px(y)
+        })
+        val hit = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            isClickable = true
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> pressed.visibility = View.VISIBLE
+                    android.view.MotionEvent.ACTION_UP -> {
+                        pressed.visibility = View.GONE
+                        val inside = event.x >= 0f && event.y >= 0f &&
+                            event.x < v.width && event.y < v.height
+                        if (inside) action()
+                        return@setOnTouchListener true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> pressed.visibility = View.GONE
+                }
+                true
+            }
+        }
+        canvas.addView(hit, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(x); topMargin = px(y)
+        })
     }
 
     /**
