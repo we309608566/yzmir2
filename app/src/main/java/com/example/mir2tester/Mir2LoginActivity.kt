@@ -630,6 +630,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             if (scale <= 0f) return@post
             fun px(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
+            loginCanvas = canvas
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
             val panelBitmap = try { uiAssets?.prgUse(256) } catch (_: Exception) {
@@ -1127,6 +1128,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             if (scale <= 0f) return@post
             fun px(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
+            loginCanvas = canvas
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
             // Delphi TSelectChrScene paints Prguse[65] centered, then character
