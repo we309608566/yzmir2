@@ -29,9 +29,9 @@ public final class Mir2WorldState {
     public static synchronized void updateAction(int id, int x, int y, int direction, int action) {
         Mir2WorldActor actor = ACTORS.get(id);
         if (actor == null) return;
-        long now = android.os.SystemClock.uptimeMillis();
-        if (action == 31) actor.setAction(action, now); // Delphi SM_STRUCK keeps the current tile and facing.
-        else actor.update(x, y, direction, actor.feature, actor.status, actor.name, action, now);
+        // Delphi attack/struck/death/sit/dig actions animate at the actor's current tile;
+        // their message Param/Tag fields are not movement coordinates.
+        actor.setAction(action, android.os.SystemClock.uptimeMillis());
     }
 
     public static synchronized void updateFeature(int id, int feature, int featureEx) {
