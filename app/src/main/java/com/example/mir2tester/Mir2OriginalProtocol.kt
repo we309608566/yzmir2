@@ -34,6 +34,22 @@ object Mir2OriginalProtocol {
         val clientCodes: List<Byte>
     )
 
+    data class CharacterDescriptor(val feature: Int, val status: Int, val name: String)
+
+    /** Delphi TCharDesc is two little-endian LongWords encoded with EncodeBuffer. */
+    fun decodeCharacterDescriptor(body: ByteArray): CharacterDescriptor? {
+        val encodedSize = 11 // EncodeBuffer(sizeof(TCharDesc=8))
+        if (body.size < encodedSize) return null
+        val decoded = decode6Bit(body.copyOfRange(0, encodedSize))
+        if (decoded.size < 8) return null
+        val buffer = ByteBuffer.wrap(decoded).order(ByteOrder.LITTLE_ENDIAN)
+        val feature = buffer.int
+        val status = buffer.int
+        val nameBytes = body.copyOfRange(encodedSize, body.size)
+        val name = if (nameBytes.isNotEmpty()) decodeString(nameBytes).trim('\u0000', '\r', '\n', ' ', '/') else ""
+        return CharacterDescriptor(feature, status, name)
+    }
+
     class FrameScanner {
         private var pending = ByteArray(0)
 
