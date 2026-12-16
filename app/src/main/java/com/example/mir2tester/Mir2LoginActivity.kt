@@ -1340,9 +1340,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             "notice" -> showNotice(message.optJSONArray("lines") ?: JSONArray())
             "enterGame" -> {
                 // Server has acknowledged entry: hand off to the native resource-backed game viewport.
+                val player = message.optJSONObject("player") ?: JSONObject()
+                val map = message.optJSONObject("map") ?: JSONObject()
                 val intent = android.content.Intent(this, Mir2GameActivity::class.java)
                     .putExtra("mir2.enterGame.snapshot", message.toString())
                     .putExtra("mir2.character.name", pendingName)
+                    .putExtra("mir2.character.job", player.optInt("job", 0))
+                    .putExtra("mir2.player.x", player.optInt("x", -1))
+                    .putExtra("mir2.player.y", player.optInt("y", -1))
+                    .putExtra("mir2.player.direction", player.optInt("direction", 4))
+                    .putExtra("mir2.map.name", map.optString("name"))
                 startActivity(intent)
             }
             "systemMessage" -> status.text = message.optString("message")
