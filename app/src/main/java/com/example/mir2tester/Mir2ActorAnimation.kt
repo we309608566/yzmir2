@@ -10,6 +10,8 @@ object Mir2ActorAnimation {
         WALK(64, 6, 2, 90),
         RUN(128, 6, 2, 120),
         ATTACK(200, 6, 2, 85),
+        HEAVY_HIT(264, 6, 2, 90),
+        BIG_HIT(328, 8, 0, 70),
         SPELL(392, 6, 2, 60),
         STRUCK(472, 3, 5, 70),
         DIE(536, 4, 4, 120)
