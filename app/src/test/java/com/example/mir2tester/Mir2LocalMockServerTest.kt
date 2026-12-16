@@ -68,6 +68,11 @@ class Mir2LocalMockServerTest {
         assertNotNull(Mir2LocalMockServer.findServer("local-biqi-1"))
         assertTrue(Mir2LocalMockServer.isServerSelectable("local-biqi-1"))
         assertFalse(Mir2LocalMockServer.isServerSelectable("missing-zone"))
+        val zone = Mir2LocalMockServer.findServer("local-biqi-1")
+        assertNotNull(zone)
+        assertEquals("0", zone!!.mapName)
+        assertEquals(140, zone.spawnX)
+        assertEquals(240, zone.spawnY)
         assertTrue(Mir2LocalMockServer.servers().isNotEmpty())
     }
 }
