@@ -43,15 +43,17 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             internalReconnect -> {
                 internalReconnect = false
-                // Delphi CSocketConnect(cnsSelChr) opens the login door, then
-                // SelChrWaitTimer calls SendQueryChr directly. The character
-                // server is not re-authenticated with CM_IDPASSWORD.
-                if (tcp?.sendMessage(
-                    Mir2OriginalProtocol.CM_QUERY_CHR,
-                    body = "$loginId/$certification"
-                ) != true) {
-                    listener.onError("角色列表查询发送失败")
-                }
+                // Delphi CSocketConnect(cnsSelChr) opens the login gate; the
+                // original SelChrWaitTimer is 3300ms and only then sends QueryChr.
+                emit("characterGateOpening", JSONObject())
+                Thread({
+                    try { Thread.sleep(3300L) }
+                    catch (_: InterruptedException) { Thread.currentThread().interrupt(); return@Thread }
+                    if (tcp?.sendMessage(
+                        Mir2OriginalProtocol.CM_QUERY_CHR,
+                        body = "$loginId/$certification"
+                    ) != true) listener.onError("角色列表查询发送失败")
+                }, "mir2-character-gate-timer").apply { isDaemon = true; start() }
             }
             else -> listener.onConnected()
         }
@@ -99,9 +101,18 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 }
                 certification = cert
                 internalReconnect = true
+                val active = tcp ?: run {
+                    internalReconnect = false
+                    listener.onError("登录连接对象不存在")
+                    return
+                }
+                // Delphi closes the login socket, waits 500ms, then connects
+                // the selected character gate.
+                active.close()
                 Thread({
                     try {
-                        tcp?.connect(host, port)
+                        Thread.sleep(500L)
+                        active.connect(host, port)
                     } catch (e: Exception) {
                         internalReconnect = false
                         listener.onError(e.message ?: "连接选角服务器失败")
@@ -113,7 +124,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 emit("characterList", JSONObject().put("characters", parseCharacters(body)))
             }
             Mir2OriginalProtocol.SM_QUERY_CHR_FAIL -> {
-                emit("characterList", JSONObject().put("characters", JSONArray()))
+                emit("characterListFailure", JSONObject().put("error", "服务器返回角色列表查询失败"))
             }
             Mir2OriginalProtocol.SM_NEW_CHR_SUCCESS,
             Mir2OriginalProtocol.SM_DEL_CHR_SUCCESS -> {
@@ -148,8 +159,12 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     listener.onError("游戏服务器连接对象不存在")
                     return
                 }
+                // Delphi ClientGetStartPlay closes the character socket,
+                // waits 500ms, then connects to the run server.
+                active.close()
                 Thread({
                     try {
+                        Thread.sleep(500L)
                         active.connect(endpoint.first, endpoint.second)
                     } catch (e: Exception) {
                         awaitingGameServerLogin = false
