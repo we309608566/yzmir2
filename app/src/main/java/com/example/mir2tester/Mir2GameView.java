@@ -767,7 +767,6 @@ public final class Mir2GameView extends View {
 
     private void drawNpcWorldActor(Canvas c, Mir2WorldActor actor, long now) {
         int appearance = actor.appearance();
-        if (appearance >= 42 && appearance <= 47) return; // Delphi TNpcActor uses effect-only layers for these appearances.
         Mir2MonsterActions.MonsterAction actions = Mir2MonsterActions.forRace(50, appearance);
         int actionCode = actor.animationAction(now);
         Mir2MonsterActions.ActionInfo actionInfo = monsterActionInfo(actions, actionCode);
