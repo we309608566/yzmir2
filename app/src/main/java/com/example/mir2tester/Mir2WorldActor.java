@@ -74,7 +74,9 @@ public final class Mir2WorldActor {
     }
 
     public long animationStartTime(long now) {
-        return animationAction(now) == 10 ? actionStartedAt : moveStartedAt;
+        if (moving && now - moveStartedAt < moveDurationMs) return moveStartedAt;
+        if (moving) return moveStartedAt + moveDurationMs;
+        return actionStartedAt;
     }
 
     public int race() { return feature & 0xff; }
