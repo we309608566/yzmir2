@@ -95,6 +95,10 @@ public final class Mir2WorldActor {
     }
 
     public int appearance() { return (feature >>> 16) & 0xffff; }
+    public boolean blocksMovement() {
+        return action != 32 && action != 33 && action != 34;
+    }
+
     public int race() { return feature & 0xff; }
     public int weapon() { return (feature >>> 8) & 0xff; }
     public int hair() { return (feature >>> 16) & 0xff; }
