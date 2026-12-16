@@ -40,8 +40,11 @@ public final class Mir2GameView extends View {
     private long movementActionStartedAt;
     private long lastMoveSendTick;
     private long lastServerSequence = -1L;
-    private boolean awaitingMoveAck;
-    private int lastMovementAction = -1;
+    private boolean playerMoving;
+    private int playerAction; // 0=stand, 1=walk, 2=run
+    private float moveStartX, moveStartY, moveTargetX, moveTargetY;
+    private long moveStartTick;
+    private long moveDurationMs = 720L; // Delphi HA walk/run: 6 frames × 120ms
     private boolean hasAnimatedObjects;
     private float scale = 1f;
     private final Mir2Viewport viewport = new Mir2Viewport();
@@ -350,51 +353,79 @@ public final class Mir2GameView extends View {
         super.onDraw(canvas);
         long now=SystemClock.uptimeMillis();
         if(lastFrame==0)lastFrame=now;
-        float dt=Math.min(0.05f,(now-lastFrame)/1000f); lastFrame=now;
-        boolean running = movement.isActive() && runMode;
-        int movementAction = !movement.isActive() ? 0 : (running ? 2 : 1);
-        if (movementAction != lastMovementAction) {
-            lastMovementAction = movementAction;
-            movementActionStartedAt = now;
-        }
-        // The server owns actor coordinates. Apply only acknowledged SM_TURN/SM_WALK/
-        // SM_RUN/SM_MOVE_FAIL updates; the virtual stick sends original CM_WALK/CM_RUN.
+        lastFrame=now;
+
+        // SM_TURN and SM_MOVEFAIL are authoritative corrections. Normal self
+        // SM_WALK/SM_RUN echoes are intentionally ignored, as in Delphi ClMain.
         long serverSequence = Mir2GameSession.updateSequence;
         if (serverSequence != lastServerSequence) {
             if (Mir2GameSession.playerX >= 0 && Mir2GameSession.playerY >= 0) {
                 playerX = Mir2GameSession.playerX;
                 playerY = Mir2GameSession.playerY;
                 facing = Mir2GameSession.direction;
+                playerMoving = false;
+                playerAction = 0;
+                movementActionStartedAt = now;
             }
             lastServerSequence = serverSequence;
-            awaitingMoveAck = false;
         }
-        if (map != null && movement.isActive()) {
-            if (awaitingMoveAck && now - lastMoveSendTick > 1000L) awaitingMoveAck = false;
-            if (!awaitingMoveAck && now - lastMoveSendTick >= 100L) {
-                int direction = movement.direction();
-                float mapVX = movement.getMapVelocityX(1f);
-                float mapVY = movement.getMapVelocityY(1f);
-                int dx = mapVX > 0.25f ? 1 : (mapVX < -0.25f ? -1 : 0);
-                int dy = mapVY > 0.25f ? 1 : (mapVY < -0.25f ? -1 : 0);
-                int cellX = Math.round(playerX);
-                int cellY = Math.round(playerY);
+
+        // TActor.Run moves the local actor immediately to the command target and
+        // animates the shift over the six-frame Delphi walk/run action.
+        if (playerMoving) {
+            float progress = Math.min(1f, Math.max(0f,
+                (now - moveStartTick) / (float) moveDurationMs));
+            playerX = moveStartX + (moveTargetX - moveStartX) * progress;
+            playerY = moveStartY + (moveTargetY - moveStartY) * progress;
+            if (progress >= 1f) {
+                playerX = moveTargetX;
+                playerY = moveTargetY;
+                playerMoving = false;
+                playerAction = 0;
+                movementActionStartedAt = now;
+            }
+        }
+
+        if (map != null && movement.isActive() && !playerMoving && now - lastMoveSendTick >= 50L) {
+            int direction = movement.direction();
+            int dx = movement.tileDeltaX();
+            int dy = movement.tileDeltaY();
+            int cellX = Math.round(playerX);
+            int cellY = Math.round(playerY);
+            if (dx != 0 || dy != 0) {
                 Mir2MapReader.Tile first = map.at(cellX + dx, cellY + dy);
-                if (first != null && first.canStand) {
-                    boolean canRun = runMode;
-                    if (canRun) {
-                        Mir2MapReader.Tile second = map.at(cellX + dx * 2, cellY + dy * 2);
-                        canRun = second != null && second.canStand;
+                boolean firstCanMove = first != null && first.canStand;
+                boolean moved = false;
+                if (runMode) {
+                    // Delphi CanRun checks both the intermediate and two-cell target;
+                    // a blocked run does not silently degrade into a walk.
+                    Mir2MapReader.Tile second = map.at(cellX + dx * 2, cellY + dy * 2);
+                    if (firstCanMove && second != null && second.canStand) {
+                        int targetX = cellX + dx * 2;
+                        int targetY = cellY + dy * 2;
+                        if (Mir2GameSession.sendMove(true, targetX, targetY, direction)) {
+                            beginLocalMove(targetX, targetY, direction, true, now);
+                            moved = true;
+                        }
                     }
-                    if (Mir2GameSession.sendMove(canRun, direction)) {
-                        facing = direction;
-                        awaitingMoveAck = true;
-                        lastMoveSendTick = now;
+                } else if (firstCanMove) {
+                    int targetX = cellX + dx;
+                    int targetY = cellY + dy;
+                    if (Mir2GameSession.sendMove(false, targetX, targetY, direction)) {
+                        beginLocalMove(targetX, targetY, direction, false, now);
+                        moved = true;
                     }
                 }
+                if (!moved && direction != facing &&
+                    Mir2GameSession.sendTurn(cellX, cellY, direction)) {
+                    facing = direction;
+                    playerAction = 0;
+                    movementActionStartedAt = now;
+                    lastMoveSendTick = now;
+                }
             }
-            postInvalidateOnAnimation();
         }
+        if (movement.isActive() || playerMoving) postInvalidateOnAnimation();
         canvas.drawColor(Color.rgb(25,32,24));
         viewport.configure(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
         viewport.begin(canvas);
@@ -424,6 +455,20 @@ public final class Mir2GameView extends View {
         if (hasAnimatedObjects && !movement.isActive()) postInvalidateDelayed(50L);
     }
 
+
+    private void beginLocalMove(int targetX, int targetY, int direction, boolean run, long now) {
+        moveStartX = playerX;
+        moveStartY = playerY;
+        moveTargetX = targetX;
+        moveTargetY = targetY;
+        moveStartTick = now;
+        moveDurationMs = 720L; // Delphi ActWalk/ActRun are six 120ms frames.
+        playerMoving = true;
+        playerAction = run ? 2 : 1;
+        movementActionStartedAt = now;
+        facing = direction;
+        lastMoveSendTick = now;
+    }
 
     /** Screen-space UI overlay. It is intentionally outside Camera transforms. */
     private void drawUiOverlay(Canvas canvas) {
