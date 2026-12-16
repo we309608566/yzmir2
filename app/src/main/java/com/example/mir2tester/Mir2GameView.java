@@ -539,7 +539,7 @@ public final class Mir2GameView extends View {
         moveTargetX = targetX;
         moveTargetY = targetY;
         moveStartTick = now;
-        moveDurationMs = 720L; // Delphi ActWalk/ActRun are six 120ms frames.
+        moveDurationMs = run ? 720L : 540L; // Delphi HA: run 6×120ms, walk 6×90ms.
         playerMoving = true;
         playerAction = run ? 2 : 1;
         playerActionAcked = false;
