@@ -395,6 +395,7 @@ public final class Mir2GameView extends View {
                     playerX = moveStartX;
                     playerY = moveStartY;
                     facing = moveStartFacing;
+                    Mir2GameSession.restorePredictedPlayer(Math.round(moveStartX), Math.round(moveStartY), moveStartFacing);
                     playerMoving = false;
                     playerAction = 0;
                     playerActionAcked = true;
