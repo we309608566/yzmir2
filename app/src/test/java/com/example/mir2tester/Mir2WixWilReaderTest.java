@@ -127,6 +127,14 @@ public class Mir2WixWilReaderTest {
         Assert.assertEquals(0xff00fc00,pixels[3]); // green
     }
 
+    @Test public void wzlEightBitPaletteKeepsIndexZeroOpaque() throws Exception {
+        Mir2WixWilReader r=Mir2WixWilReader.openWzlWzx(wzx(8),
+                wzl(0,1,1,0,0,new byte[]{0,0,0,0}),palette(false));
+        int pixel=r.decodePixels(0)[0];
+        Assert.assertEquals(255,(pixel>>>24)&255);
+        Assert.assertEquals(0,pixel&0x00ffffff);
+    }
+
     @Test public void readsCompressedWzlEightBitPaletteAndRowPadding() throws Exception {
         byte[] raw={4,5,6,99,1,2,3,99};
         Mir2WixWilReader r=Mir2WixWilReader.openWzlWzx(wzx(8),
