@@ -522,15 +522,17 @@ public final class Mir2GameView extends View {
 
         boolean weaponBehind=Mir2WeaponLayerOrder.isBehind(playerSex,frame);
         if(hasWeapon && weaponBehind) drawActorLayer(c,weaponLibrary,weaponKey,weaponIndex,x,y);
-        if(bodyLibrary!=null) {
-            Bitmap body=texture(bodyLibrary,bodyKey,bodyIndex);
-            if(body==null && bodyLibrary==hum && hum!=null) {
-                // Delphi GetWHumImg falls back to base dress 0 when a dress image is absent.
-                body=texture(hum,"hum",frame);
-                bodyIndex=frame;
-            }
-            if(body!=null) drawActorBitmap(c,body,bodyLibrary,bodyIndex,x,y);
+        Bitmap body=bodyLibrary==null?null:texture(bodyLibrary,bodyKey,bodyIndex);
+        Mir2WixWilReader bodyInfoLibrary=bodyLibrary;
+        int bodyInfoIndex=bodyIndex;
+        if(body==null && hum!=null) {
+            // Delphi THumActor.LoadSurface falls back to GetWHumImg(0, sex, frame).
+            body=texture(hum,"hum",frame);
+            bodyInfoLibrary=hum;
+            bodyInfoIndex=frame;
         }
+        if(body!=null && bodyInfoLibrary!=null)
+            drawActorBitmap(c,body,bodyInfoLibrary,bodyInfoIndex,x,y);
         if(hairIndex>=0 && hair!=null) drawActorLayer(c,hair,"hair",hairIndex,x,y);
         if(hasWeapon && !weaponBehind) drawActorLayer(c,weaponLibrary,weaponKey,weaponIndex,x,y);
     }
