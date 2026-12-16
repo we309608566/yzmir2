@@ -1539,7 +1539,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setSingleLine(true)
             filters = arrayOf(android.text.InputFilter.LengthFilter(14))
             setPadding(0, 0, 0, 0)
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.TRANSPARENT)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         }
         // Ten-year Delphi DCreateChr edit position, relative to the panel.
