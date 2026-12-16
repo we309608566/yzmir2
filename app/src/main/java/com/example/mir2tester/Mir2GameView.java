@@ -25,7 +25,7 @@ public final class Mir2GameView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
-    private Mir2WixWilReader tiles, smtiles, objects, hum;
+    private Mir2WixWilReader tiles, smtiles, objects, hum, hair, weapon;
     private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(128,0.75f,true);
     private long cachedBitmapBytes;
     private static final long MAX_BITMAP_CACHE_BYTES = 64L*1024L*1024L;
@@ -129,6 +129,14 @@ public final class Mir2GameView extends View {
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
             hum = openLibrary(files, "hum");
+            hair = openLibrary(files, "hair");
+            weapon = openLibrary(files, "weapon");
+            // Delphi GetWHumImg/GetWWeaponImg switch to numbered appearance
+            // libraries for high dress/weapon indices.
+            int bodyFileIndex = (playerDress - playerSex) / 2;
+            if (bodyFileIndex >= 50) openLibrary(files, "hum" + bodyFileIndex);
+            int weaponFileIndex = (playerWeapon - playerSex) / 2;
+            if (playerWeapon >= 2 && weaponFileIndex >= 100) openLibrary(files, "weapon" + weaponFileIndex);
             loadReferencedLibraries(files, loadedMap);
             // Scene animation is driven by Delphi's 50 ms scene tick even while
             // the player is standing still. Detect animated map cells once at load
@@ -145,7 +153,7 @@ public final class Mir2GameView extends View {
             }
             status = "地图 " + loadedMap.width + "×" + loadedMap.height + " · MAP " + loadedMap.bytesPerTile + " bytes/tile"
                     + " · tiles " + (tiles!=null) + " · smtiles " + (smtiles!=null)
-                    + " · objects " + (objects!=null) + " · hum " + (hum!=null);
+                    + " · objects " + (objects!=null) + " · hum " + (hum!=null) + " · hair " + (hair!=null) + " · weapon " + (weapon!=null);
             // Delphi m_nAniCount starts at zero when the scene is initialized.
             sceneAnimationEpoch=SystemClock.uptimeMillis();
             // Publish the completed scene only after map data and its libraries are ready.
@@ -482,25 +490,64 @@ public final class Mir2GameView extends View {
     }
 
     private void drawPlayer(Canvas c,long now) {
-        // Delphi TActor.DrawChr places the body at dx+m_nPx, dy+m_nPy;
-        // dx/dy are the map cell origin one row above the standing tile.
+        // Delphi THumActor.DrawChr: body, hair and weapon are independent WIL/WZL
+        // layers with their own frame anchors and WORDER-controlled weapon depth.
         PointF base=camera.worldToLogical(playerX,playerY-1f);
         float x=base.x,y=base.y;
-        if(hum!=null) {
-            Mir2ActorAnimation.Action action = !movement.isActive()
-                    ? Mir2ActorAnimation.Action.STAND
-                    : (runMode ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
-            int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
-                    movement.isActive() ? movementActionStartedAt : 0L, 0L);
-            // Delphi/mirgo human body frame: HumanFrame * Dress + actionFrame.
-            int index = 600 * playerDress + frame;
-            Bitmap b=texture(hum,"hum",index);
-            if(b!=null){Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(index);}catch(Exception ignored){}
-                float px=info==null?0:Mir2FramePlacement.actorOffsetX(info.px,scale);
-                float py=info==null?0:Mir2FramePlacement.actorOffsetY(info.py,scale);
-                c.drawBitmap(b,x+px,y+py,null);}
+        Mir2ActorAnimation.Action action = !movement.isActive()
+                ? Mir2ActorAnimation.Action.STAND
+                : (runMode ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
+        int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
+                movement.isActive() ? movementActionStartedAt : 0L, 0L);
+        if(frame<0 || frame>=600) return;
+
+        int bodyFileIndex=(playerDress-playerSex)/2;
+        Mir2WixWilReader bodyLibrary=bodyFileIndex>=50?libraries.get("hum"+bodyFileIndex):hum;
+        String bodyKey=bodyFileIndex>=50?"hum"+bodyFileIndex:"hum";
+        int bodyIndex=bodyFileIndex>=50?600*playerSex+frame:600*playerDress+frame;
+
+        int hairIndex=-1;
+        if(hair!=null && hair.imageCount()>0) {
+            int hairCount=hair.imageCount()/600/2;
+            int hairStyle=Math.min(playerHair,Math.max(0,hairCount-1));
+            hairStyle*=2;
+            if(hairStyle>1) hairIndex=600*(hairStyle+playerSex)+frame;
         }
+
+        int weaponFileIndex=(playerWeapon-playerSex)/2;
+        Mir2WixWilReader weaponLibrary=weaponFileIndex>=100?libraries.get("weapon"+weaponFileIndex):weapon;
+        String weaponKey=weaponFileIndex>=100?"weapon"+weaponFileIndex:"weapon";
+        int weaponIndex=weaponFileIndex>=100?600*playerSex+frame:600*playerWeapon+frame;
+        boolean hasWeapon=playerWeapon>=2 && weaponLibrary!=null;
+
+        boolean weaponBehind=Mir2WeaponLayerOrder.isBehind(playerSex,frame);
+        if(hasWeapon && weaponBehind) drawActorLayer(c,weaponLibrary,weaponKey,weaponIndex,x,y);
+        if(bodyLibrary!=null) {
+            Bitmap body=texture(bodyLibrary,bodyKey,bodyIndex);
+            if(body==null && bodyLibrary==hum && hum!=null) {
+                // Delphi GetWHumImg falls back to base dress 0 when a dress image is absent.
+                body=texture(hum,"hum",frame);
+                bodyIndex=frame;
+            }
+            if(body!=null) drawActorBitmap(c,body,bodyLibrary,bodyIndex,x,y);
+        }
+        if(hairIndex>=0 && hair!=null) drawActorLayer(c,hair,"hair",hairIndex,x,y);
+        if(hasWeapon && !weaponBehind) drawActorLayer(c,weaponLibrary,weaponKey,weaponIndex,x,y);
     }
+
+    private void drawActorLayer(Canvas c,Mir2WixWilReader library,String key,int index,float x,float y) {
+        Bitmap bitmap=texture(library,key,index);
+        if(bitmap!=null) drawActorBitmap(c,bitmap,library,index,x,y);
+    }
+
+    private void drawActorBitmap(Canvas c,Bitmap bitmap,Mir2WixWilReader library,int index,float x,float y) {
+        Mir2WixWilReader.Image info=null;
+        try { info=library.imageInfo(index); } catch(Exception ignored) {}
+        float px=info==null?0:Mir2FramePlacement.actorOffsetX(info.px,scale);
+        float py=info==null?0:Mir2FramePlacement.actorOffsetY(info.py,scale);
+        c.drawBitmap(bitmap,x+px,y+py,null);
+    }
+
     private void drawJoystick(Canvas c) {
         float bx=joyBaseX>0?joyBaseX:Mir2UiAnchors.JOYSTICK_CENTER_X;
         float by=joyBaseY>0?joyBaseY:Mir2UiAnchors.JOYSTICK_CENTER_Y;
