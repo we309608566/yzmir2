@@ -966,7 +966,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         return year > 1890 && year <= 2101 && month in 1..12 && day in 1..31
     }
 
-    private fun requestAccount(type: String) {
+    private fun requestAccount(type: String, payload: JSONObject = JSONObject()) {
         val candidate = serverAddress.text.toString().trim()
         try {
             Mir2Connection.parseAddress(candidate)
@@ -978,6 +978,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putString(PREF_SERVER_URL, serverUrl).apply()
         pendingAction = type
+        pendingAccountPayload = payload
         if (connection.connected && connectedServerUrl == serverUrl) {
             sendAccount(type)
         } else {
@@ -989,8 +990,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun sendAccount(type: String) {
-        connection.send(type, JSONObject().put("username", account).put("password", secret))
-        status.text = if (type == "register") "正在注册…" else "正在登录…"
+        val payload = if (type == "login") JSONObject().put("username", account).put("password", secret)
+            else pendingAccountPayload
+        connection.send(type, payload)
+        status.text = when (type) {
+            "register" -> "正在提交原版注册资料…"
+            "changePassword" -> "正在修改密码…"
+            else -> "正在登录…"
+        }
     }
 
     private fun showCharacters() {
