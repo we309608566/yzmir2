@@ -907,7 +907,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                     filters = arrayOf(android.text.InputFilter.LengthFilter(def[4]),
                         android.text.InputFilter { source, _, _, _, _, _ ->
-                            if (source.any { it == 126.toChar() || it == 39.toChar() || it.isWhitespace() }) "" else null
+                            if (source.any { it == 126.toChar() || it == 39.toChar() || it == ' ' }) "" else null
                         })
                 }
             }
