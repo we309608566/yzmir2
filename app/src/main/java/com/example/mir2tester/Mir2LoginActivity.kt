@@ -966,6 +966,71 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         return year > 1890 && year <= 2101 && month in 1..12 && day in 1..31
     }
 
+    private fun showChangePasswordPanel() {
+        val canvas = loginCanvas ?: return
+        val assets = uiAssets ?: return
+        val bitmap = try { assets.prgUse(50) } catch (_: Exception) { null } ?: run {
+            status.text = "原版改密面板缺失：Prguse[50]"
+            return
+        }
+        val scale = canvas.width / 800f
+        if (scale <= 0f) return
+        val overlay = FrameLayout(this)
+        canvas.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        overlay.addView(ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
+        }, FrameLayout.LayoutParams((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = (190 * scale).toInt()
+            topMargin = (150 * scale).toInt()
+        })
+        val coords = arrayOf(
+            intArrayOf(429,268), intArrayOf(429,300),
+            intArrayOf(429,327), intArrayOf(429,358)
+        )
+        val hints = arrayOf("账号","当前密码","新密码","重复新密码")
+        val fields = coords.mapIndexed { index, pos ->
+            EditText(this).apply {
+                hint = hints[index]
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.GRAY)
+                setPadding(0,0,0,0)
+                setBackgroundColor(Color.TRANSPARENT)
+                setSingleLine(true)
+                filters = arrayOf(android.text.InputFilter.LengthFilter(10))
+                if (index > 0) inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                if (index == 0) setText(account)
+                overlay.addView(this, FrameLayout.LayoutParams((137 * scale).toInt(),
+                    (16 * scale).toInt(), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = (pos[0] * scale).toInt()
+                    topMargin = (pos[1] * scale).toInt()
+                })
+            }
+        }
+        fun closePanel() { canvas.removeView(overlay) }
+        addOriginalPressButton(overlay, 81, 371, 402) {
+            if (fields[2].text.toString() != fields[3].text.toString()) {
+                status.text = "两次新密码不一致"
+                fields[3].requestFocus()
+                return@addOriginalPressButton
+            }
+            if (fields[0].text.isBlank() || fields[1].text.isBlank() || fields[2].text.isBlank()) {
+                status.text = "请完整填写改密信息"
+                return@addOriginalPressButton
+            }
+            val payload = JSONObject().put("username", fields[0].text.toString().trim())
+                .put("oldPassword", fields[1].text.toString())
+                .put("newPassword", fields[2].text.toString())
+            closePanel()
+            requestAccount("changePassword", payload)
+        }
+        addOriginalPressButton(overlay, 52, 465, 401) { closePanel() }
+        fields[0].requestFocus()
+    }
+
     private fun requestAccount(type: String, payload: JSONObject = JSONObject()) {
         val candidate = serverAddress.text.toString().trim()
         try {
