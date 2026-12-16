@@ -139,6 +139,15 @@ object Mir2OriginalProtocol {
         return output.toByteArray()
     }
 
+    data class LogonBody(val feature: Int, val status: Int, val tag1: Int, val tag2: Int)
+
+    /** Delphi TMessageBodyWL: four consecutive little-endian 32-bit values. */
+    fun decodeLogonBody(raw: ByteArray): LogonBody? {
+        if (raw.size < 16) return null
+        val b = ByteBuffer.wrap(raw, 0, 16).order(ByteOrder.LITTLE_ENDIAN)
+        return LogonBody(b.int, b.int, b.int, b.int)
+    }
+
     /** Exact field order used by Delphi TActor.SendMsg for CM_WALK/CM_RUN. */
     fun movementMessage(run: Boolean, x: Int, y: Int, direction: Int): DefaultMessage =
         DefaultMessage(
@@ -193,6 +202,7 @@ object Mir2OriginalProtocol {
     fun formatServerFrame(payload: ByteArray): ByteArray =
         byteArrayOf(FRAME_START) + payload + byteArrayOf(FRAME_END)
 
+    const val CM_QUERY_BAG_ITEMS = 81
     const val CM_QUERY_CHR = 100
     const val CM_NEW_CHR = 101
     const val CM_DEL_CHR = 102
