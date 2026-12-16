@@ -264,7 +264,18 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
     }
 
     override fun onRawMessage(body: String) {
-        emit("systemMessage", JSONObject().put("message", body))
+        val control = body.trim()
+        when {
+            control.startsWith("+GOOD") -> {
+                Mir2GameSession.reportActionResult(true)
+                emit("actionResult", JSONObject().put("accepted", true).put("raw", control))
+            }
+            control.startsWith("+FAIL") -> {
+                Mir2GameSession.reportActionResult(false)
+                emit("actionResult", JSONObject().put("accepted", false).put("raw", control))
+            }
+            else -> emit("systemMessage", JSONObject().put("message", body))
+        }
     }
     override fun onDisconnected(reason: String) = listener.onDisconnected(reason)
     override fun onError(reason: String) = listener.onError(reason)
