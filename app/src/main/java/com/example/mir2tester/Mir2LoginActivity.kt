@@ -1476,6 +1476,34 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val slot = existing.size
         val panelX = if (slot == 1) 87 else 469
         val panelY = 63
+        var selectedJob = 0
+        var selectedSex = 0
+        val previewHandler = Handler(mainLooper)
+        var previewFrame = 0
+        val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        canvas.addView(preview)
+        fun updateCreatePreview() {
+            val bitmap = try {
+                uiAssets?.chrSel(40 + selectedJob * 40 + selectedSex * 120 + previewFrame)
+            } catch (_: Exception) { null } ?: return
+            preview.setImageBitmap(bitmap)
+            val position = characterSlotPosition(selectedJob, selectedSex, slot, true)
+            preview.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(position.first); topMargin = px(position.second)
+            }
+        }
+        updateCreatePreview()
+        val previewAnimation = object : Runnable {
+            override fun run() {
+                if (preview.parent == null || isFinishing || isDestroyed) return
+                previewFrame = (previewFrame + 1) % 16
+                updateCreatePreview()
+                previewHandler.postDelayed(this, 300L)
+            }
+        }
+        previewHandler.postDelayed(previewAnimation, 300L)
+
         val overlay = FrameLayout(this)
         canvas.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         overlay.addView(ImageView(this).apply {
@@ -1502,8 +1530,6 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             leftMargin = px(panelX + 62); topMargin = px(panelY + 104)
         })
 
-        var selectedJob = 0
-        var selectedSex = 0
         val jobHighlights = mutableListOf<ImageView>()
         val sexHighlights = mutableListOf<ImageView>()
 
