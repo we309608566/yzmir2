@@ -97,6 +97,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         if (permissionGatePassed || isFinishing) return
         permissionGatePassed = true
         connection = Mir2Connection(this)
+        Mir2GameSession.attach(connection)
+        Mir2GameSession.reset()
         serverUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getString(PREF_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
         uiAssets = try { Mir2UiAssets.load().also { uiAssetError = null } } catch (e: Exception) { uiAssetError = e.message; null }
@@ -1586,6 +1588,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     override fun onDestroy() {
         if (::connection.isInitialized) connection.close()
+        Mir2GameSession.attach(null)
+        Mir2GameSession.reset()
         super.onDestroy()
     }
 }
