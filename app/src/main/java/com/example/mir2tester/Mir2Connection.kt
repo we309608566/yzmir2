@@ -217,6 +217,24 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 }
             }
             Mir2OriginalProtocol.SM_HIDE -> Mir2WorldState.remove(message.recog)
+            Mir2OriginalProtocol.SM_HIT,
+            Mir2OriginalProtocol.SM_HEAVY_HIT,
+            Mir2OriginalProtocol.SM_BIG_HIT,
+            Mir2OriginalProtocol.SM_SPELL,
+            Mir2OriginalProtocol.SM_POWER_HIT,
+            Mir2OriginalProtocol.SM_LONG_HIT,
+            Mir2OriginalProtocol.SM_DIG_UP,
+            Mir2OriginalProtocol.SM_DIG_DOWN,
+            Mir2OriginalProtocol.SM_STRUCK,
+            Mir2OriginalProtocol.SM_DEATH,
+            Mir2OriginalProtocol.SM_SKELETON,
+            Mir2OriginalProtocol.SM_NOW_DEATH,
+            Mir2OriginalProtocol.SM_ALIVE -> {
+                if (message.recog != Mir2GameSession.playerId) {
+                    Mir2WorldState.updateAction(message.recog, message.param, message.tag,
+                        message.series and 0xff, message.ident)
+                }
+            }
             Mir2OriginalProtocol.SM_FEATURE_CHANGED -> {
                 val desc = Mir2OriginalProtocol.decodeCharacterDescriptor(rawBody)
                 if (desc != null) Mir2WorldState.updateFeature(message.recog, desc.feature, desc.status)
