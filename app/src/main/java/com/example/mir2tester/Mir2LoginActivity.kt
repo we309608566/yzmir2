@@ -632,12 +632,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val canvas = FrameLayout(this)
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
 
-            val panelBitmap = try { uiAssets?.prgUse2(256) } catch (_: Exception) {
-                try { uiAssets?.ui3(0) } catch (_: Exception) { null }
+            val panelBitmap = try { uiAssets?.prgUse(256) } catch (_: Exception) {
+                try { uiAssets?.prgUse2(256) } catch (_: Exception) {
+                    try { uiAssets?.ui3(0) } catch (_: Exception) { null }
+                }
             }
             if (panelBitmap == null) {
                 canvas.addView(TextView(this).apply {
-                    text = "原版选区面板缺失：Prguse2[256] / ui3[0]。未使用替代素材。"
+                    text = "原版选区面板缺失：Prguse[256] / Prguse2[256] / ui3[0]。未使用替代素材。"
                     gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f * scale
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
@@ -666,11 +668,15 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 3 -> listOf(155, 197, 239)
                 else -> (0 until activeServerCount.coerceAtMost(6)).map { 130 + it * 42 }
             }
-            val buttonNormal = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null }
-            val buttonPressed = try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
+            val buttonNormal = try { uiAssets?.prgUse(286) } catch (_: Exception) {
+                try { uiAssets?.prgUse2(286) } catch (_: Exception) { null }
+            }
+            val buttonPressed = try { uiAssets?.prgUse(287) } catch (_: Exception) {
+                try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
+            }
             if (buttonNormal == null || buttonPressed == null) {
                 canvas.addView(TextView(this).apply {
-                    text = "原版区服按钮缺失：Prguse2[286/287]。未使用替代素材。"
+                    text = "原版区服按钮缺失：Prguse[286/287]。未使用替代素材。"
                     gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f * scale
                 }, FrameLayout.LayoutParams(-1, -1))
                 return@post
