@@ -390,7 +390,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         // Delphi FState.pas: DSelectChr is a full-screen layer; its six controls
         // use absolute 800x600 logical coordinates, not coordinates relative to a panel.
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
+        val background = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
         if (background != null) {
             frame.background = BitmapDrawable(resources, background).apply { gravity = Gravity.FILL }
         }
@@ -1034,7 +1034,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
         fun addChoice(base: android.graphics.Bitmap, highlight: android.graphics.Bitmap,
                       x: Int, y: Int, selected: Boolean, selectedList: MutableList<ImageView>,
-                      onSelect: () -> Unit) {
+                      selectedIndex: () -> Int, onSelect: () -> Unit) {
             val baseImage = ImageView(this).apply {
                 setImageBitmap(base)
                 scaleType = ImageView.ScaleType.FIT_XY
@@ -1073,12 +1073,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                             baseImage.visibility = View.GONE
                             val inside = event.x >= 0f && event.y >= 0f &&
                                 event.x < v.width && event.y < v.height
+                            baseImage.visibility = View.GONE
                             if (inside) onSelect()
+                            else hiImage.visibility = if (selectedList.indexOf(hiImage) == selectedIndex()) View.VISIBLE else View.GONE
                             return@setOnTouchListener true
                         }
                         android.view.MotionEvent.ACTION_CANCEL -> {
                             baseImage.visibility = View.GONE
-                            hiImage.visibility = if (selectedList.indexOf(hiImage) == 0) View.VISIBLE else View.GONE
+                            hiImage.visibility = if (selectedList.indexOf(hiImage) == selectedIndex()) View.VISIBLE else View.GONE
                         }
                     }
                     true
@@ -1092,23 +1094,23 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
         // Prguse[73] is a baked 300x417 panel; child positions from mirgo's
         // Delphi UI audit: jobs (47/92/137,156), sexes (92/137,230).
-        addChoice(jobBmps[0]!!, highlightBmps[0]!!, 47, 156, true, jobHighlights) {
+        addChoice(jobBmps[0]!!, highlightBmps[0]!!, 47, 156, true, jobHighlights, { selectedJob }) {
             selectedJob = 0
             jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
-        addChoice(jobBmps[1]!!, highlightBmps[1]!!, 92, 156, false, jobHighlights) {
+        addChoice(jobBmps[1]!!, highlightBmps[1]!!, 92, 156, false, jobHighlights, { selectedJob }) {
             selectedJob = 1
             jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
-        addChoice(jobBmps[2]!!, highlightBmps[2]!!, 137, 156, false, jobHighlights) {
+        addChoice(jobBmps[2]!!, highlightBmps[2]!!, 137, 156, false, jobHighlights, { selectedJob }) {
             selectedJob = 2
             jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 2) View.VISIBLE else View.GONE }
         }
-        addChoice(sexBmps[0]!!, highlightBmps[3]!!, 92, 230, true, sexHighlights) {
+        addChoice(sexBmps[0]!!, highlightBmps[3]!!, 92, 230, true, sexHighlights, { selectedSex }) {
             selectedSex = 0
             sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
-        addChoice(sexBmps[1]!!, highlightBmps[4]!!, 137, 230, false, sexHighlights) {
+        addChoice(sexBmps[1]!!, highlightBmps[4]!!, 137, 230, false, sexHighlights, { selectedSex }) {
             selectedSex = 1
             sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
