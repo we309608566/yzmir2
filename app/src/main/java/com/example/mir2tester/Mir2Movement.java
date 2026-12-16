@@ -24,6 +24,19 @@ public final class Mir2Movement {
     /** Retained for callers that explicitly need logical-pixel velocity. */
     public float getScreenVelocityX(float pixelsPerSecond){return axisX*pixelsPerSecond;}
     public float getScreenVelocityY(float pixelsPerSecond){return axisY*pixelsPerSecond;}
-    public int tileDeltaX(){if(!active)return 0;return axisX>0.25f?1:axisX< -0.25f?-1:0;}
-    public int tileDeltaY(){if(!active)return 0;return axisY>0.25f?1:axisY< -0.25f?-1:0;}
+    /** Tile deltas are derived from the same octant as direction, never independent axis thresholds. */
+    public int tileDeltaX(){
+        switch(direction()) {
+            case 1: case 2: case 3: return 1;
+            case 5: case 6: case 7: return -1;
+            default: return 0;
+        }
+    }
+    public int tileDeltaY(){
+        switch(direction()) {
+            case 3: case 4: case 5: return 1;
+            case 0: case 1: case 7: return -1;
+            default: return 0;
+        }
+    }
 }
