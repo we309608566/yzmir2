@@ -33,6 +33,7 @@ public final class Mir2GameView extends View {
     private final Map<String, Mir2WixWilReader> libraries = new ConcurrentHashMap<>();
     private volatile List<DocumentFile> resourceFiles = Collections.emptyList();
     private final Set<String> pendingLibraryLoads = ConcurrentHashMap.newKeySet();
+    private final Set<String> unavailableLibraries = ConcurrentHashMap.newKeySet();
     private String status = "正在读取本地传奇资源…";
     private float playerX, playerY, joyX, joyY, joyBaseX, joyBaseY;
     private boolean joystickHeld;
@@ -203,12 +204,12 @@ public final class Mir2GameView extends View {
         return null;
     }
     private void ensureExtraLibrary(String key) {
-        if (libraries.containsKey(key)) return;
+        if (libraries.containsKey(key) || unavailableLibraries.contains(key)) return;
         List<DocumentFile> files = resourceFiles;
         if (files.isEmpty() || !pendingLibraryLoads.add(key)) return;
         Thread loader = new Thread(() -> {
             try {
-                openLibrary(files, key);
+                if (openLibrary(files, key) == null) unavailableLibraries.add(key);
             } finally {
                 pendingLibraryLoads.remove(key);
                 postInvalidate();
