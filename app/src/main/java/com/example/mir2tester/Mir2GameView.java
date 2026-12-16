@@ -590,8 +590,10 @@ public final class Mir2GameView extends View {
         Mir2ActorAnimation.Action action = playerAction == 2
                 ? Mir2ActorAnimation.Action.RUN
                 : (playerAction == 1 ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND);
-        int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
-                movement.isActive() ? movementActionStartedAt : 0L, 0L);
+        long actionNow = playerActionFinished && !playerActionAcked
+                ? moveStartTick + moveDurationMs - 1L : now;
+        int frame = Mir2ActorAnimation.INSTANCE.frameIndex(actionNow, action, facing,
+                movementActionStartedAt, 0L);
         if(frame<0 || frame>=600) return;
 
         int bodyFileIndex=(playerDress-playerSex)/2;
