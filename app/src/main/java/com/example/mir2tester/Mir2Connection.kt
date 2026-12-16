@@ -24,7 +24,6 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
     @Volatile private var currentMapX = 0
     @Volatile private var currentMapY = 0
     @Volatile private var internalReconnect = false
-    @Volatile private var awaitingCharacterServerAuth = false
     @Volatile private var awaitingGameServerLogin = false
 
     val connected: Boolean get() = tcp?.connected == true
@@ -43,8 +42,14 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             internalReconnect -> {
                 internalReconnect = false
-                if (tcp?.sendMessage(Mir2OriginalProtocol.CM_ID_PASSWORD, body = "$loginId/$password") != true) {
-                    listener.onError("选角服务器重认证发送失败")
+                // Delphi CSocketConnect(cnsSelChr) opens the login door, then
+                // SelChrWaitTimer calls SendQueryChr directly. The character
+                // server is not re-authenticated with CM_IDPASSWORD.
+                if (tcp?.sendMessage(
+                    Mir2OriginalProtocol.CM_QUERY_CHR,
+                    body = "$loginId/$certification"
+                ) != true) {
+                    listener.onError("角色列表查询发送失败")
                 }
             }
             else -> listener.onConnected()
@@ -72,12 +77,10 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
 
             Mir2OriginalProtocol.SM_PASS_OK_SELECT_SERVER -> {
-                if (awaitingCharacterServerAuth) {
-                    awaitingCharacterServerAuth = false
-                    tcp?.sendMessage(Mir2OriginalProtocol.CM_QUERY_CHR, body = "$loginId/$certification")
-                } else {
-                    emit("loginResult", JSONObject().put("ok", true).put("servers", parseServerList(body, message.series)))
-                }
+                // This is the login-gate authentication success that carries the
+                // server directory (Delphi ClientGetPasswordOK).
+                emit("loginResult", JSONObject().put("ok", true)
+                    .put("servers", parseServerList(body, message.series)))
             }
 
             Mir2OriginalProtocol.SM_SELECT_SERVER_OK -> {
@@ -94,14 +97,12 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     return
                 }
                 certification = cert
-                awaitingCharacterServerAuth = true
                 internalReconnect = true
                 Thread({
                     try {
                         tcp?.connect(host, port)
                     } catch (e: Exception) {
                         internalReconnect = false
-                        awaitingCharacterServerAuth = false
                         listener.onError(e.message ?: "连接选角服务器失败")
                     }
                 }, "mir2-select-server-reconnect").apply { isDaemon = true; start() }
@@ -139,8 +140,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 // Original Delphi flow does not send the run-login packet to the
                 // character server. It closes that socket, connects to the run
                 // server, then sends the raw '**account/character/cert/version/code'.
-                awaitingCharacterServerAuth = false
-                internalReconnect = false
+                        internalReconnect = false
                 awaitingGameServerLogin = true
                 val active = tcp ?: run {
                     awaitingGameServerLogin = false
