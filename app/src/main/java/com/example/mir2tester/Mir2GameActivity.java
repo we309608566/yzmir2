@@ -37,9 +37,13 @@ public final class Mir2GameActivity extends Activity {
         int playerX = getIntent().getIntExtra("mir2.player.x", -1);
         int playerY = getIntent().getIntExtra("mir2.player.y", -1);
         int playerDirection = getIntent().getIntExtra("mir2.player.direction", 4);
+        int playerDress = getIntent().getIntExtra("mir2.player.dress", 0);
+        int playerHair = getIntent().getIntExtra("mir2.player.hair", 0);
+        int playerWeapon = getIntent().getIntExtra("mir2.player.weapon", 0);
+        int playerSex = getIntent().getIntExtra("mir2.player.sex", 0);
         String mapName = getIntent().getStringExtra("mir2.map.name");
         setContentView(new Mir2GameView(this, root, this::finish, characterName, characterJob,
-            playerX, playerY, playerDirection, mapName));
+            playerX, playerY, playerDirection, mapName, playerDress, playerHair, playerWeapon, playerSex));
     }
 
     private void showResourceError(String message) {
