@@ -190,10 +190,23 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 emitEnterGameIfReady()
             }
             Mir2OriginalProtocol.SM_TURN,
-            Mir2OriginalProtocol.SM_WALK,
-            Mir2OriginalProtocol.SM_RUN,
             Mir2OriginalProtocol.SM_MOVE_FAIL -> {
+                // Delphi applies SM_TURN corrections to the local actor; SM_MOVEFAIL
+                // is converted to a turn by ActionFailed.
                 Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
+            }
+            Mir2OriginalProtocol.SM_WALK,
+            Mir2OriginalProtocol.SM_RUN -> {
+                // The Delphi client does not enqueue its own echoed walk/run packets.
+                // Other actors are handled by the world-actor pipeline.
+                if (message.recog != Mir2GameSession.playerId) {
+                    emit("worldActorMove", JSONObject()
+                        .put("id", message.recog)
+                        .put("x", message.param)
+                        .put("y", message.tag)
+                        .put("direction", message.series and 0xff)
+                        .put("action", message.ident))
+                }
             }
 
             Mir2OriginalProtocol.SM_LOGON -> {
