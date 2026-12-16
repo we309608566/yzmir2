@@ -38,6 +38,9 @@ public final class Mir2GameView extends View {
     private long sceneAnimationEpoch;
     private int facing = 4;
     private long movementActionStartedAt;
+    private long lastMoveSendTick;
+    private long lastServerSequence = -1L;
+    private boolean awaitingMoveAck;
     private int lastMovementAction = -1;
     private boolean hasAnimatedObjects;
     private float scale = 1f;
@@ -371,20 +374,42 @@ public final class Mir2GameView extends View {
             lastMovementAction = movementAction;
             movementActionStartedAt = now;
         }
-        if(map!=null && movement.isActive()) {
-            // The virtual stick controls map-space continuously. Resolve axes separately so
-            // a blocked diagonal does not freeze the free axis at a wall corner.
-            float speed = running ? 4.4f : 2.8f;
-            // Delphi's map-cell axes are orthogonal: X advances by UNITX=48,
-            // Y by UNITY=32. Speed is therefore measured directly in cells/sec.
-            float mapVX=movement.getMapVelocityX(speed);
-            float mapVY=movement.getMapVelocityY(speed);
-            float nx=playerX+mapVX*dt;
-            float ny=playerY+mapVY*dt;
-            Mir2MapReader.Tile xTarget=map.at(Math.round(nx),Math.round(playerY));
-            if(xTarget!=null && xTarget.canStand) playerX=nx;
-            Mir2MapReader.Tile yTarget=map.at(Math.round(playerX),Math.round(ny));
-            if(yTarget!=null && yTarget.canStand) playerY=ny;
+        // The server owns actor coordinates. Apply only acknowledged SM_TURN/SM_WALK/
+        // SM_RUN/SM_MOVE_FAIL updates; the virtual stick sends original CM_WALK/CM_RUN.
+        long serverSequence = Mir2GameSession.updateSequence;
+        if (serverSequence != lastServerSequence) {
+            if (Mir2GameSession.playerX >= 0 && Mir2GameSession.playerY >= 0) {
+                playerX = Mir2GameSession.playerX;
+                playerY = Mir2GameSession.playerY;
+                facing = Mir2GameSession.direction;
+            }
+            lastServerSequence = serverSequence;
+            awaitingMoveAck = false;
+        }
+        if (map != null && movement.isActive()) {
+            if (awaitingMoveAck && now - lastMoveSendTick > 1000L) awaitingMoveAck = false;
+            if (!awaitingMoveAck && now - lastMoveSendTick >= 100L) {
+                int direction = movement.direction();
+                float mapVX = movement.getMapVelocityX(1f);
+                float mapVY = movement.getMapVelocityY(1f);
+                int dx = mapVX > 0.25f ? 1 : (mapVX < -0.25f ? -1 : 0);
+                int dy = mapVY > 0.25f ? 1 : (mapVY < -0.25f ? -1 : 0);
+                int cellX = Math.round(playerX);
+                int cellY = Math.round(playerY);
+                Mir2MapReader.Tile first = map.at(cellX + dx, cellY + dy);
+                if (first != null && first.canStand) {
+                    boolean canRun = runMode;
+                    if (canRun) {
+                        Mir2MapReader.Tile second = map.at(cellX + dx * 2, cellY + dy * 2);
+                        canRun = second != null && second.canStand;
+                    }
+                    if (Mir2GameSession.sendMove(canRun, direction)) {
+                        facing = direction;
+                        awaitingMoveAck = true;
+                        lastMoveSendTick = now;
+                    }
+                }
+            }
             postInvalidateOnAnimation();
         }
         canvas.drawColor(Color.rgb(25,32,24));
