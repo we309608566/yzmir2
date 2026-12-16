@@ -896,7 +896,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
 
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val background = try { uiAssets?.chrSel(22) } catch (_: Exception) { null }
+        val background = try { uiAssets?.prgUse(65) } catch (_: Exception) { null }
         if (background != null) {
             frame.background = BitmapDrawable(resources, background).apply { gravity = Gravity.FILL }
         }
