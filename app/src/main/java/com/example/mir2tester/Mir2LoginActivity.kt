@@ -1487,8 +1487,20 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     override fun onMessage(message: JSONObject) = runOnUiThread {
         when (message.optString("type")) {
             "registerResult" -> {
-                if (message.optBoolean("ok")) sendAccount("login")
-                else status.text = "注册失败：" + message.optString("error", "未知错误")
+                if (message.optBoolean("ok")) {
+                    val registeredAccount = account
+                    showLogin()
+                    username.setText(registeredAccount)
+                    status.text = "账号注册成功，请牢记账号和密码。"
+                } else {
+                    showRegisterDialog(pendingAccountPayload)
+                    status.text = "注册失败：" + message.optString("error", "未知错误")
+                }
+            }
+            "changePasswordResult" -> {
+                showLogin()
+                status.text = if (message.optBoolean("ok")) "密码修改成功" else
+                    "密码修改失败：" + message.optString("error", "未知错误")
             }
             "loginResult" -> {
                 if (message.optBoolean("ok")) {
