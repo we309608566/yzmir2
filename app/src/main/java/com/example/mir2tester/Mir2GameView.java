@@ -98,34 +98,33 @@ public final class Mir2GameView extends View {
         try {
             List<DocumentFile> files = new ArrayList<>();
             collect(root, files, 0);
-            DocumentFile mapFile = null;
-            if (!serverMapName.isEmpty()) {
-                String requestedMap = serverMapName.toLowerCase(Locale.ROOT).endsWith(".map")
-                    ? serverMapName : serverMapName + ".map";
-                mapFile = find(files, requestedMap);
+            if (serverMapName.isEmpty()) {
+                throw new IOException("服务器未下发地图名称（缺少原版 SM_NEWMAP），拒绝猜测加载其他地图");
             }
-            if (mapFile == null) mapFile = find(files, "0.map");
+            String requestedMap = serverMapName.toLowerCase(Locale.ROOT).endsWith(".map")
+                ? serverMapName : serverMapName + ".map";
+            DocumentFile mapFile = find(files, requestedMap);
             if (mapFile == null) {
-                for (DocumentFile f : files) if (f.getName()!=null && f.getName().toLowerCase(Locale.ROOT).endsWith(".map")) { mapFile=f; break; }
+                throw new IOException("找不到服务器指定地图：" + requestedMap + "；不再回退到 0.map 或任意地图");
             }
-            if (mapFile == null) throw new IOException("没有找到 Map/0.map 或其他 .map 文件");
             Mir2MapReader.MapData loadedMap;
             try (InputStream in = getContext().getContentResolver().openInputStream(mapFile.getUri())) {
                 if (in == null) throw new IOException("无法打开 " + mapFile.getName());
                 loadedMap = Mir2MapReader.read(in, 64L*1024*1024);
             }
-            // The 10th-anniversary Bicheng map is 700x700 and its classic
-            // entry point is (350,245), not the geometric map center (350,350).
-            // Other maps retain a safe center-based fallback until their spawn
-            // metadata is decoded from the original client configuration.
-            int defaultSpawnX = (loadedMap.width == 700 && loadedMap.height == 700) ? 350 : loadedMap.width / 2;
-            int defaultSpawnY = (loadedMap.width == 700 && loadedMap.height == 700) ? 245 : loadedMap.height / 2;
-            int spawnX = serverSpawnX >= 0 ? serverSpawnX : defaultSpawnX;
-            int spawnY = serverSpawnY >= 0 ? serverSpawnY : defaultSpawnY;
-            float[] spawn = findNearestWalkable(loadedMap, spawnX, spawnY);
+            // Delphi enters at the exact SM_LOGON Param/Tag coordinates.
+            // Never substitute a guessed spawn or move the initial actor to a
+            // nearby walkable tile: that would alter server-owned game state.
+            if (serverSpawnX < 0 || serverSpawnY < 0) {
+                throw new IOException("服务器未下发有效出生坐标（缺少原版 SM_LOGON Param/Tag）");
+            }
+            if (serverSpawnX >= loadedMap.width || serverSpawnY >= loadedMap.height) {
+                throw new IOException("服务器出生坐标超出地图范围：" + serverSpawnX + "," + serverSpawnY
+                    + " / " + loadedMap.width + "x" + loadedMap.height);
+            }
             facing = serverDirection;
-            playerX = spawn[0];
-            playerY = spawn[1];
+            playerX = serverSpawnX;
+            playerY = serverSpawnY;
             tiles = openLibrary(files, "tiles");
             smtiles = openLibrary(files, "smtiles");
             objects = openLibrary(files, "objects");
@@ -155,38 +154,6 @@ public final class Mir2GameView extends View {
             status = "资源加载失败：" + e.getMessage();
         }
         postInvalidate();
-    }
-
-    /** Pick the closest walkable tile without allocating one object per visited map cell. */
-    private static float[] findNearestWalkable(Mir2MapReader.MapData data, int startX, int startY) {
-        int sx=Math.max(0,Math.min(data.width-1,startX));
-        int sy=Math.max(0,Math.min(data.height-1,startY));
-        int cellCount=data.width*data.height;
-        boolean[] seen=new boolean[cellCount];
-        int[] queue=new int[cellCount];
-        int head=0,tail=0;
-        int start=sy*data.width+sx;
-        queue[tail++]=start;
-        seen[start]=true;
-        final int[] dx={0,1,0,-1,1,1,-1,-1};
-        final int[] dy={-1,0,1,0,-1,1,1,-1};
-        while(head<tail) {
-            int cell=queue[head++];
-            int x=cell%data.width, y=cell/data.width;
-            Mir2MapReader.Tile tile=data.at(x,y);
-            if(tile!=null && tile.canStand) return new float[]{x,y};
-            for(int i=0;i<8;i++) {
-                int nx=x+dx[i], ny=y+dy[i];
-                if(nx>=0 && nx<data.width && ny>=0 && ny<data.height) {
-                    int nextCell=ny*data.width+nx;
-                    if(!seen[nextCell]) {
-                        seen[nextCell]=true;
-                        queue[tail++]=nextCell;
-                    }
-                }
-            }
-        }
-        return new float[]{sx,sy};
     }
 
     /** Load only the extra tile libraries actually referenced by this map. */
