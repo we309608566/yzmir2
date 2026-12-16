@@ -18,6 +18,10 @@ public final class Mir2GameView extends View {
     private final int serverSpawnY;
     private final int serverDirection;
     private final String serverMapName;
+    private final int playerDress;
+    private final int playerHair;
+    private final int playerWeapon;
+    private final int playerSex;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Mir2Movement movement = new Mir2Movement();
     private Mir2MapReader.MapData map;
@@ -51,6 +55,14 @@ public final class Mir2GameView extends View {
     public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName,
                         int characterJob, int serverSpawnX, int serverSpawnY,
                         int serverDirection, String serverMapName) {
+        this(context, root, onExit, characterName, characterJob, serverSpawnX, serverSpawnY,
+            serverDirection, serverMapName, 0, 0, 0, 0);
+    }
+
+    public Mir2GameView(Context context, DocumentFile root, Runnable onExit, String characterName,
+                        int characterJob, int serverSpawnX, int serverSpawnY,
+                        int serverDirection, String serverMapName, int playerDress,
+                        int playerHair, int playerWeapon, int playerSex) {
         super(context);
         this.root = root;
         this.onExit = onExit;
@@ -60,6 +72,10 @@ public final class Mir2GameView extends View {
         this.serverSpawnY = serverSpawnY;
         this.serverDirection = Math.max(0, Math.min(7, serverDirection));
         this.serverMapName = serverMapName == null ? "" : serverMapName.trim();
+        this.playerDress = Math.max(0, playerDress);
+        this.playerHair = Math.max(0, playerHair);
+        this.playerWeapon = Math.max(0, playerWeapon);
+        this.playerSex = Math.max(0, Math.min(1, playerSex));
         this.facing = this.serverDirection;
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setFocusable(true);
@@ -476,19 +492,14 @@ public final class Mir2GameView extends View {
                     : (runMode ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
             int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
                     movement.isActive() ? movementActionStartedAt : 0L, 0L);
-            // The HTML5 ActorSprite uses 600 frames per human appearance.
-            // Appearance 0 is the default base body until character equipment is supplied.
-            int index = 600 * 0 + frame;
+            // Delphi/mirgo human body frame: HumanFrame * Dress + actionFrame.
+            int index = 600 * playerDress + frame;
             Bitmap b=texture(hum,"hum",index);
             if(b!=null){Mir2WixWilReader.Image info=null;try{info=hum.imageInfo(index);}catch(Exception ignored){}
                 float px=info==null?0:Mir2FramePlacement.actorOffsetX(info.px,scale);
                 float py=info==null?0:Mir2FramePlacement.actorOffsetY(info.py,scale);
-                c.drawBitmap(b,x+px,y+py,null);return;}
+                c.drawBitmap(b,x+px,y+py,null);}
         }
-        paint.setColor(Color.rgb(244,205,120));paint.setStyle(Paint.Style.FILL);
-        float footX=x+24f*scale, footY=y+32f*scale;
-        c.drawCircle(footX,footY-8f*scale,9*scale,paint);
-        paint.setColor(Color.BLACK);paint.setTextSize(10*scale);c.drawText("人",footX-5*scale,footY-4*scale,paint);
     }
     private void drawJoystick(Canvas c) {
         float bx=joyBaseX>0?joyBaseX:Mir2UiAnchors.JOYSTICK_CENTER_X;
