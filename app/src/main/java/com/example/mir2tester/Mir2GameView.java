@@ -44,6 +44,7 @@ public final class Mir2GameView extends View {
     private boolean playerMoving;
     private int playerAction; // 0=stand, 1=walk, 2=run
     private boolean playerActionAcked = true;
+    private boolean actionLockPending;
     private boolean playerActionFinished;
     private int moveStartFacing;
     private float moveStartX, moveStartY, moveTargetX, moveTargetY;
@@ -380,7 +381,8 @@ public final class Mir2GameView extends View {
         long actionSequence = Mir2GameSession.actionResultSequence;
         if (actionSequence != lastActionResultSequence) {
             lastActionResultSequence = actionSequence;
-            if (playerAction != 0 && !playerActionAcked) {
+            if (actionLockPending) {
+                actionLockPending = false;
                 if (Mir2GameSession.lastActionAccepted) {
                     playerActionAcked = true;
                     if (playerActionFinished) {
@@ -400,8 +402,9 @@ public final class Mir2GameView extends View {
                 }
             }
         }
-        if (playerAction != 0 && !playerActionAcked && now - lastMoveSendTick > 10_000L) {
+        if (actionLockPending && now - lastMoveSendTick > 10_000L) {
             // Delphi ServerAcceptNextAction has the same 10-second safety unlock.
+            actionLockPending = false;
             playerActionAcked = true;
             if (playerActionFinished) {
                 playerAction = 0;
@@ -430,7 +433,7 @@ public final class Mir2GameView extends View {
             }
         }
 
-        if (map != null && movement.isActive() && !playerMoving && playerAction == 0 &&
+        if (map != null && movement.isActive() && !playerMoving && playerAction == 0 && !actionLockPending &&
             now - lastMoveSendTick >= 50L) {
             int direction = movement.direction();
             int dx = movement.tileDeltaX();
@@ -463,14 +466,20 @@ public final class Mir2GameView extends View {
                 }
                 if (!moved && direction != facing &&
                     Mir2GameSession.sendTurn(cellX, cellY, direction)) {
+                    moveStartX = playerX;
+                    moveStartY = playerY;
+                    moveStartFacing = facing;
                     facing = direction;
                     playerAction = 0;
+                    playerActionAcked = false;
+                    actionLockPending = true;
+                    playerActionFinished = false;
                     movementActionStartedAt = now;
                     lastMoveSendTick = now;
                 }
             }
         }
-        if (movement.isActive() || playerMoving || playerAction != 0) postInvalidateOnAnimation();
+        if (movement.isActive() || playerMoving || playerAction != 0 || actionLockPending) postInvalidateOnAnimation();
         canvas.drawColor(Color.rgb(25,32,24));
         viewport.configure(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
         viewport.begin(canvas);
@@ -512,6 +521,7 @@ public final class Mir2GameView extends View {
         playerMoving = true;
         playerAction = run ? 2 : 1;
         playerActionAcked = false;
+        actionLockPending = true;
         playerActionFinished = false;
         movementActionStartedAt = now;
         facing = direction;
