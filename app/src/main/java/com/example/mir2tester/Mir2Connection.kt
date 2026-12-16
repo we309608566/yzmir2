@@ -217,6 +217,9 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 }
             }
             Mir2OriginalProtocol.SM_HIDE -> Mir2WorldState.remove(message.recog)
+            Mir2OriginalProtocol.SM_THROW,
+            Mir2OriginalProtocol.SM_FIRE_HIT,
+            Mir2OriginalProtocol.SM_SIT_DOWN,
             Mir2OriginalProtocol.SM_HIT,
             Mir2OriginalProtocol.SM_HEAVY_HIT,
             Mir2OriginalProtocol.SM_BIG_HIT,
