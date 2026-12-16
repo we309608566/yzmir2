@@ -139,6 +139,16 @@ object Mir2OriginalProtocol {
         return output.toByteArray()
     }
 
+    /** Exact field order used by Delphi TActor.SendMsg for CM_WALK/CM_RUN. */
+    fun movementMessage(run: Boolean, x: Int, y: Int, direction: Int): DefaultMessage =
+        DefaultMessage(
+            recog = x,
+            ident = if (run) CM_RUN else CM_WALK,
+            param = y,
+            tag = direction.coerceIn(0, 7),
+            series = 0
+        )
+
     fun encodeMessage(message: DefaultMessage): ByteArray {
         val raw = ByteBuffer.allocate(DEFAULT_MESSAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(message.recog)
