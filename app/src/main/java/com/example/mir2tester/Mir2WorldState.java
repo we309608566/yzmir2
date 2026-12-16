@@ -33,6 +33,11 @@ public final class Mir2WorldState {
         actor.featureEx = featureEx;
     }
 
+    public static synchronized void updateName(int id, String name) {
+        Mir2WorldActor actor = ACTORS.get(id);
+        if (actor != null && name != null && !name.isEmpty()) actor.name = name;
+    }
+
     public static synchronized void updateStatus(int id, int status) {
         Mir2WorldActor actor = ACTORS.get(id);
         if (actor != null) actor.status = status;
