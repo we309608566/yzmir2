@@ -268,26 +268,41 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         root.addView(back, LinearLayout.LayoutParams(dp(220), dp(42)).apply { topMargin = dp(8) })
         status.text = "默认测试账号已填入；此登录仅用于本地单机流程。"
         confirm.setOnClickListener {
-            if (localUser.text.toString().isBlank() || localPassword.text.toString().isBlank()) {
-                status.text = "请输入账号和密码"
-            } else {
-                account = localUser.text.toString().trim()
-                showLocalServerSelection()
+            val enteredAccount = localUser.text.toString().trim()
+            val enteredPassword = localPassword.text.toString()
+            when (Mir2LocalMockServer.authenticate(enteredAccount, enteredPassword)) {
+                Mir2LocalMockServer.AuthResult.SUCCESS -> {
+                    account = enteredAccount
+                    selectedName = ""
+                    status.text = "模拟认证成功，正在读取区服列表…"
+                    showLocalServerSelection()
+                }
+                Mir2LocalMockServer.AuthResult.INVALID_CREDENTIALS ->
+                    status.text = "账号或密码错误。测试账号：player / 123456"
+                Mir2LocalMockServer.AuthResult.EMPTY_FIELDS ->
+                    status.text = "请输入账号和密码"
             }
         }
         back.setOnClickListener { showMainMenu() }
     }
 
-    /** One simulated local server; deliberately does not call Mir2Connection. */
+    /** Load zone records from the local mock-server catalog; no real socket is opened. */
     private fun showLocalServerSelection() {
-        base("选择游戏区", "本地模拟服务器 · 单机模式")
-        val server = button("东夷蛮荒一区  ·  本地")
-        root.addView(server, LinearLayout.LayoutParams(dp(320), dp(54)).apply { topMargin = dp(24) })
-        val back = button("返回登录")
-        root.addView(back, LinearLayout.LayoutParams(dp(220), dp(42)).apply { topMargin = dp(10) })
-        status.text = "已登录本地账号：$account"
-        server.setOnClickListener { showLocalCharacterSelection() }
-        back.setOnClickListener { showLocalLogin() }
+        val zones = Mir2LocalMockServer.servers()
+        if (zones.isEmpty()) {
+            statusToast("模拟服务器没有返回可用区服")
+            showLocalLogin()
+            return
+        }
+        showServerSelection {
+            val selected = zones.firstOrNull { it.available }
+            if (selected == null) {
+                statusToast("当前区服维护中，请稍后再试")
+                return@showServerSelection
+            }
+            serverChosen = true
+            showLocalCharacterSelection()
+        }
     }
 
     /** Local character selection/create backed by persistent per-account storage. */
@@ -494,7 +509,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     /** Server selection: original 800x600 client canvas; button coordinates are main-form absolute coordinates from FState.pas. */
-    private fun showServerSelection() {
+    private fun showServerSelection(onLocalServerSelected: (() -> Unit)? = null) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
@@ -526,7 +541,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             // Delphi FState.pas assigns these positions on the 800x600 main form, not relative to the panel bitmap.
             val positions = arrayOf(134 to 102, 236 to 101, 87 to 190, 280 to 190, 134 to 280, 236 to 280)
-            val activeServerCount = 1 // 当前本地/测试服务端只配置一个游戏区
+            val localZones = if (onLocalServerSelected != null) Mir2LocalMockServer.servers() else emptyList()
+            val activeServerCount = if (onLocalServerSelected != null) localZones.size else 1
             for (i in 0 until activeServerCount) {
                 val bmp = try { uiAssets?.prgUse2(286) } catch (_: Exception) { null }
                 val pressedBmp = try { uiAssets?.prgUse2(287) } catch (_: Exception) { null }
@@ -546,7 +562,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     }
                 }
                 button.addView(TextView(this).apply {
-                    text = "东夷蛮荒一区"; gravity = Gravity.CENTER
+                    val zone = localZones.getOrNull(i)
+                    text = if (zone != null) zone.name + "  " + zone.population + "/" + zone.capacity else "东夷蛮荒一区"
+                    gravity = Gravity.CENTER
                     textSize = 16f * scale; typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.rgb(255, 232, 185)); setShadowLayer(3f * scale, scale, 2f * scale, Color.BLACK)
                 }, FrameLayout.LayoutParams(-1, -1))
@@ -568,7 +586,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                             val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
                             if (inside) {
                                 serverChosen = true
-                                connection.send("listCharacters")
+                                if (onLocalServerSelected != null) onLocalServerSelected.invoke()
+                                else connection.send("listCharacters")
                             }
                             return@setOnTouchListener true
                         }
