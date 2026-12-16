@@ -75,6 +75,77 @@ public class Mir2WixWilReaderTest {
         return bytes;
     }
 
+    private static byte[] wzx(int offset) {
+        byte[] bytes=new byte[52];
+        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(44,1);
+        b.putInt(48,offset);
+        return bytes;
+    }
+
+    private static byte[] zlib(byte[] raw) throws Exception {
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        try(java.util.zip.DeflaterOutputStream deflater=new java.util.zip.DeflaterOutputStream(out)) {
+            deflater.write(raw);
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] wzl(int format,int width,int height,int hotX,int hotY,byte[] raw) throws Exception {
+        byte[] compressed=zlib(raw);
+        int offset=8;
+        byte[] bytes=new byte[offset+16+compressed.length];
+        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(offset,(byte)format);
+        b.putShort(offset+4,(short)width);
+        b.putShort(offset+6,(short)height);
+        b.putShort(offset+8,(short)hotX);
+        b.putShort(offset+10,(short)hotY);
+        b.putInt(offset+12,compressed.length);
+        System.arraycopy(compressed,0,bytes,offset+16,compressed.length);
+        return bytes;
+    }
+
+    @Test public void readsWzxCountAndCompressedWzlRgb565Pixels() throws Exception {
+        // WZL rows are DWORD-aligned and stored bottom-up.
+        byte[] raw={
+            0x00,(byte)0xf8, (byte)0xe0,0x07, // bottom row: red, green
+            0x1f,0x00, (byte)0xff,(byte)0xff // top row: blue, white
+        };
+        Mir2WixWilReader r=Mir2WixWilReader.openWzlWzx(wzx(8),
+                wzl(5,2,2,-3,6,raw),palette(false));
+        Assert.assertEquals(1,r.imageCount());
+        Mir2WixWilReader.Image im=r.imageInfo(0);
+        Assert.assertEquals(-3,im.px);
+        Assert.assertEquals(6,im.py);
+        Assert.assertEquals(16,im.bits);
+        Assert.assertEquals(16,im.recordHeaderSize);
+        int[] pixels=r.decodePixels(0);
+        Assert.assertEquals(0xff0000f8,pixels[0]); // blue
+        Assert.assertEquals(0xfff8fcf8,pixels[1]); // white
+        Assert.assertEquals(0xfff80000,pixels[2]); // red
+        Assert.assertEquals(0xff00fc00,pixels[3]); // green
+    }
+
+    @Test public void readsCompressedWzlEightBitPaletteAndRowPadding() throws Exception {
+        byte[] raw={4,5,6,99,1,2,3,99};
+        Mir2WixWilReader r=Mir2WixWilReader.openWzlWzx(wzx(8),
+                wzl(0,3,2,0,0,raw),palette(false));
+        Assert.assertEquals(8,r.imageInfo(0).bits);
+        int[] pixels=r.decodePixels(0);
+        Assert.assertEquals(1,(pixels[0]>>>16)&255);
+        Assert.assertEquals(2,(pixels[1]>>>16)&255);
+        Assert.assertEquals(3,(pixels[2]>>>16)&255);
+        Assert.assertEquals(4,(pixels[3]>>>16)&255);
+        Assert.assertEquals(5,(pixels[4]>>>16)&255);
+        Assert.assertEquals(6,(pixels[5]>>>16)&255);
+    }
+
+    @Test(expected=java.io.IOException.class)
+    public void rejectsWzxOffsetOutsideWzl() throws Exception {
+        Mir2WixWilReader.openWzlWzx(wzx(1000),wzl(5,1,1,0,0,new byte[]{0,0,0,0}),palette(false));
+    }
+
     @Test public void readsWixCountAndImageAnchors() throws Exception {
         byte[] data={1,2,3,4,5,6};
         Mir2WixWilReader r=Mir2WixWilReader.open(wix(DATA_OFFSET),wil(3,2,data),palette(false));
