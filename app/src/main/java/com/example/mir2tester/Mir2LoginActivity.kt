@@ -852,26 +852,118 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         else requestAccount("login")
     }
 
-    private fun showRegisterDialog() {
-        val u = edit("账号（至少 3 位）")
-        val p = edit("密码（至少 4 位）").apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+    private fun showRegisterDialog(initial: JSONObject? = null) {
+        val canvas = loginCanvas ?: return
+        val assets = uiAssets ?: return
+        val bitmap = try { assets.prgUse(63) } catch (_: Exception) { null } ?: run {
+            status.text = "原版注册面板缺失：Prguse[63]"
+            return
         }
-        val c = edit("确认密码").apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val scale = canvas.width / 800f
+        if (scale <= 0f) return
+        val overlay = FrameLayout(this)
+        canvas.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        overlay.addView(ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
+        }, FrameLayout.LayoutParams((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = (80 * scale).toInt()
+            topMargin = (64 * scale).toInt()
+        })
+
+        // Pixel-scanned Prguse[63] edit positions from the ten-year Delphi UI.
+        val defs = arrayOf(
+            intArrayOf(241,180,117,16,10), intArrayOf(241,201,117,16,10),
+            intArrayOf(241,222,117,16,10), intArrayOf(241,251,117,16,20),
+            intArrayOf(241,272,117,16,14), intArrayOf(241,293,117,16,10),
+            intArrayOf(241,320,164,16,20), intArrayOf(241,340,164,16,12),
+            intArrayOf(241,361,164,16,20), intArrayOf(241,381,164,16,12),
+            intArrayOf(241,411,117,16,14), intArrayOf(241,432,117,16,13),
+            intArrayOf(241,452,166,16,40)
+        )
+        val keys = arrayOf("username","password","confirm","realName","idCard","birthday",
+            "question1","answer1","question2","answer2","phone","mobile","email")
+        val hints = arrayOf("账号","密码","确认密码","真实姓名","身份证号","生日 YYYY/MM/DD",
+            "安全问题一","答案一","安全问题二","答案二","电话","手机","邮箱")
+        val fields = ArrayList<EditText>()
+        defs.forEachIndexed { index, def ->
+            val field = EditText(this).apply {
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.GRAY)
+                hint = hints[index]
+                setPadding(0, 0, 0, 0)
+                setBackgroundColor(Color.TRANSPARENT)
+                setSingleLine(true)
+                filters = arrayOf(android.text.InputFilter.LengthFilter(def[4]))
+                if (index == 1 || index == 2) {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(def[4]),
+                        android.text.InputFilter { source, _, _, _, _, _ ->
+                            if (source.any { it == 126.toChar() || it == 39.toChar() || it.isWhitespace() }) "" else null
+                        })
+                }
+            }
+            initial?.let { field.setText(it.optString(keys[index])) }
+            overlay.addView(field, FrameLayout.LayoutParams((def[2] * scale).toInt(),
+                (def[3] * scale).toInt(), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = (def[0] * scale).toInt()
+                topMargin = (def[1] * scale).toInt()
+            })
+            fields += field
         }
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8))
-            addView(u); addView(p); addView(c)
+        fun closePanel() { canvas.removeView(overlay) }
+        addOriginalPressButton(overlay, 62, 237, 479) {
+            val v = fields.map { it.text.toString() }
+            val user = v[0].trim()
+            val pw = v[1]
+            if (user.length < 3) {
+                status.text = "账号长度必须至少3位"; fields[0].requestFocus()
+                return@addOriginalPressButton
+            }
+            if (!validBirthday(v[5])) {
+                status.text = "生日格式应为 YYYY/MM/DD"; fields[5].requestFocus()
+                return@addOriginalPressButton
+            }
+            if (pw.length < 3) {
+                status.text = "密码长度必须至少3位"; fields[1].requestFocus()
+                return@addOriginalPressButton
+            }
+            if (pw != v[2]) {
+                status.text = "两次输入的密码不一致"; fields[2].requestFocus()
+                return@addOriginalPressButton
+            }
+            for (i in intArrayOf(3,4,6,7,8,9)) {
+                if (v[i].trim().isEmpty()) {
+                    status.text = "请填写完整的注册资料"; fields[i].requestFocus()
+                    return@addOriginalPressButton
+                }
+            }
+            account = user.lowercase()
+            secret = pw
+            val payload = JSONObject().put("username", account).put("password", pw)
+                .put("realName", v[3].trim()).put("idCard", v[4].trim())
+                .put("birthday", v[5].trim()).put("question1", v[6].trim())
+                .put("answer1", v[7].trim()).put("question2", v[8].trim())
+                .put("answer2", v[9].trim()).put("phone", v[10].trim())
+                .put("mobile", v[11].trim()).put("email", v[12].trim())
+            closePanel()
+            requestAccount("register", payload)
         }
-        AlertDialog.Builder(this).setTitle("创建账号").setView(panel)
-            .setPositiveButton("注册") { _, _ ->
-                account = u.text.toString().trim()
-                secret = p.text.toString()
-                if (account.length < 3 || secret.length < 4 || secret != c.text.toString()) {
-                    status.text = "账号或密码格式不正确"
-                } else requestAccount("register")
-            }.setNegativeButton("取消", null).show()
+        addOriginalPressButton(overlay, 52, 525, 482) { closePanel() }
+        addOriginalPressButton(overlay, 64, 667, 97) { closePanel() }
+        fields.firstOrNull { it.text.isEmpty() }?.requestFocus()
+    }
+
+    private fun validBirthday(value: String): Boolean {
+        val p = value.split('/')
+        if (p.size != 3) return false
+        val year = p[0].toIntOrNull() ?: return false
+        val month = p[1].toIntOrNull() ?: return false
+        val day = p[2].toIntOrNull() ?: return false
+        return year > 1890 && year <= 2101 && month in 1..12 && day in 1..31
     }
 
     private fun requestAccount(type: String) {
