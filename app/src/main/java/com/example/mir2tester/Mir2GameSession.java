@@ -28,14 +28,22 @@ public final class Mir2GameSession {
     public static boolean sendMove(boolean run, int targetX, int targetY, int dir) {
         Mir2Connection active = connection;
         if (active == null || playerX < 0 || playerY < 0) return false;
-        return active.sendGameMove(run, targetX, targetY, dir);
+        boolean sent = active.sendGameMove(run, targetX, targetY, dir);
+        if (sent) {
+            playerX = targetX;
+            playerY = targetY;
+            direction = Math.max(0, Math.min(7, dir));
+        }
+        return sent;
     }
 
     /** Direction-only CM_TURN is sent when the requested tile is blocked. */
     public static boolean sendTurn(int x, int y, int dir) {
         Mir2Connection active = connection;
         if (active == null || x < 0 || y < 0) return false;
-        return active.sendGameTurn(x, y, dir);
+        boolean sent = active.sendGameTurn(x, y, dir);
+        if (sent) direction = Math.max(0, Math.min(7, dir));
+        return sent;
     }
 
     public static synchronized void reset() {
