@@ -54,6 +54,26 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var doorRunnable: Runnable? = null
     private var doorAnimationFinished = true
     private var pendingCharacterList: JSONArray? = null
+    private data class CharacterVisualState(
+        var freezeState: Boolean,
+        var unfreezing: Boolean = false,
+        var freezing: Boolean = false,
+        var animationIndex: Int = 0,
+        var animationTick: Long = 0L,
+        var darkLevel: Int = 0,
+        var darkTick: Long = 0L,
+        var sprite: ImageView? = null,
+        var shade: View? = null,
+        var effect: ImageView? = null
+    )
+    private val characterVisuals = arrayOfNulls<CharacterVisualState>(2)
+    private var selectedCharacterSlot = -1
+    private val characterAnimationHandler = Handler(Looper.getMainLooper())
+    private var characterAnimationRunnable: Runnable? = null
+    private var characterEffectIndex = 0
+    private var characterEffectTick = 0L
+    private var characterCanvas: FrameLayout? = null
+    private var characterCanvasScale = 1f
 
     companion object {
         private const val DEFAULT_SERVER_URL = "127.0.0.1:7000"
