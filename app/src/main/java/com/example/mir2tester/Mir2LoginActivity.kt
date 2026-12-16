@@ -1126,7 +1126,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 }
                 var drawX = slotBase.first + if (slot == 1) 340 else 0
                 var drawY = slotBase.second + if (slot == 1) 2 else 0
-                if (selected && job == 1 && sex == 1) drawX -= 30
+                if (selected && job == 1 && sex == 1) { drawX -= 30; drawY -= 14 }
                 if (selected && job == 2 && sex == 1) { drawX -= 23; drawY -= 20 }
 
                 val firstFrame = if (selected) 40 + job * 40 + sex * 120 else 60 + job * 40 + sex * 120
@@ -1167,19 +1167,19 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             // Delphi's selection buttons are baked into Prguse[65]; only the
             // pressed image is blitted over the background (FState / mirgo UI audit).
-            addOriginalPressButton(canvas, 66, 134, 454) {
+            addOriginalPressButton(canvas, 66, 134, 424) {
                 entries.getOrNull(0)?.let {
                     selectedName = it.optString("name")
                     showCharacters()
                 }
             }
-            addOriginalPressButton(canvas, 67, 685, 454) {
+            addOriginalPressButton(canvas, 67, 602, 424) {
                 entries.getOrNull(1)?.let {
                     selectedName = it.optString("name")
                     showCharacters()
                 }
             }
-            addOriginalPressButton(canvas, 68, 385, 456) {
+            addOriginalPressButton(canvas, 68, 374, 427) {
                 val character = entries.getOrNull(selectedIndex)
                 if (character == null) statusToast("请先创建角色")
                 else {
@@ -1192,8 +1192,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     statusToast("正在请求进入游戏…")
                 }
             }
-            addOriginalPressButton(canvas, 69, 348, 486) { showCreateDialog(canvas, entries) }
-            addOriginalPressButton(canvas, 70, 347, 506) {
+            addOriginalPressButton(canvas, 69, 349, 467) { showCreateDialog(canvas, entries) }
+            addOriginalPressButton(canvas, 70, 349, 505) {
                 val character = entries.getOrNull(selectedIndex)
                 if (character == null) statusToast("没有可删除的角色")
                 else AlertDialog.Builder(this).setTitle("删除角色")
@@ -1204,7 +1204,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                         selectedName = ""
                     }.setNegativeButton("取消", null).show()
             }
-            addOriginalPressButton(canvas, 72, 379, 547) {
+            addOriginalPressButton(canvas, 72, 349, 543) {
                 connection.close()
                 connectedServerUrl = ""
                 finish()
