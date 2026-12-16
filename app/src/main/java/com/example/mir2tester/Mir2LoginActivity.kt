@@ -51,6 +51,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var connectedServerUrl = ""
     private var selectedLocalServerId = ""
     private var selectedServerName = ""
+    private var localMockSession = false
     private val doorHandler = Handler(Looper.getMainLooper())
     private var doorRunnable: Runnable? = null
     private var doorAnimationFinished = true
@@ -407,8 +408,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 return@showServerSelection
             }
             selectedLocalServerId = selected.id
+            selectedServerName = selected.name
+            localMockSession = true
             serverChosen = true
-            showLocalCharacterSelection()
+            characters = loadLocalCharacters()
+            applyCharacterList(characters)
         }
     }
 
@@ -1101,6 +1105,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             status.text = e.message ?: "服务器地址无效，请填写 主机:端口"
             return
         }
+        localMockSession = false
         serverUrl = candidate
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putString(PREF_SERVER_URL, serverUrl).apply()
@@ -1121,6 +1126,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         when (type) {
             "login" -> when (Mir2LocalMockServer.authenticate(account, secret)) {
                 Mir2LocalMockServer.AuthResult.SUCCESS -> {
+                    localMockSession = true
                     selectedName = ""
                     selectedLocalServerId = ""
                     selectedServerName = ""
@@ -1287,12 +1293,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 if (character == null) statusToast("请先创建角色")
                 else {
                     pendingName = character.optString("name")
-                    connection.send("enterGame", JSONObject()
-                        .put("name", pendingName)
-                        .put("job", character.optInt("job", 0))
-                        .put("sex", character.optInt("sex", 0))
-                        .put("hair", character.optInt("hair", 0)))
-                    statusToast("正在请求进入游戏…")
+                    if (localMockSession) {
+                        playStoneGateAnimation(pendingName, character.optInt("job", 0))
+                    } else {
+                        connection.send("enterGame", JSONObject()
+                            .put("name", pendingName)
+                            .put("job", character.optInt("job", 0))
+                            .put("sex", character.optInt("sex", 0))
+                            .put("hair", character.optInt("hair", 0)))
+                        statusToast("正在请求进入游戏…")
+                    }
                 }
             }
             addOriginalPressButton(canvas, scale, 69, 348, 486, 120, 21) { showCreateDialog(canvas, entries) }
@@ -1751,12 +1761,28 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             previewHandler.removeCallbacks(previewAnimation)
             canvas.removeView(preview)
             canvas.removeView(overlay)
-            connection.send("createCharacter", JSONObject()
-                .put("name", characterName)
-                .put("job", selectedJob)
-                .put("sex", selectedSex)
-                .put("hair", randomHair))
-            status.text = "正在创建角色…"
+            if (localMockSession) {
+                val saved = loadLocalCharacters()
+                if (saved.length() >= 2) {
+                    statusToast("每个账号最多创建两个角色")
+                    applyCharacterList(saved)
+                    return@addHitArea
+                }
+                saved.put(JSONObject().put("name", characterName)
+                    .put("job", selectedJob).put("sex", selectedSex)
+                    .put("hair", randomHair).put("level", 1))
+                persistLocalCharacters(saved)
+                selectedName = characterName
+                statusToast("模拟服务器：角色创建成功")
+                applyCharacterList(saved)
+            } else {
+                connection.send("createCharacter", JSONObject()
+                    .put("name", characterName)
+                    .put("job", selectedJob)
+                    .put("sex", selectedSex)
+                    .put("hair", randomHair))
+                status.text = "正在创建角色…"
+            }
         }
         addHitArea(18, 20, 246, 30) {
             val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
@@ -1853,9 +1879,22 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             addModalButton(yes, yesPressed, 104) {
                 parent.removeView(frame)
-                connection.send("deleteCharacter", JSONObject().put("name", characterName))
-                statusToast("正在删除角色…")
-                selectedName = ""
+                if (localMockSession) {
+                    val saved = loadLocalCharacters()
+                    val kept = JSONArray()
+                    for (i in 0 until saved.length()) {
+                        val item = saved.optJSONObject(i) ?: continue
+                        if (item.optString("name") != characterName) kept.put(item)
+                    }
+                    persistLocalCharacters(kept)
+                    selectedName = kept.optJSONObject(0)?.optString("name").orEmpty()
+                    statusToast("模拟服务器：角色已删除")
+                    applyCharacterList(kept)
+                } else {
+                    connection.send("deleteCharacter", JSONObject().put("name", characterName))
+                    statusToast("正在删除角色…")
+                    selectedName = ""
+                }
             }
             addModalButton(no, noPressed, 214) { parent.removeView(frame) }
             addModalButton(cancel, cancelPressed, 324) { parent.removeView(frame) }
