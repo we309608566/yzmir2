@@ -601,8 +601,15 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Local mock notice is acknowledged before the map scene is opened. */
     private fun showLocalNoticeAndEnter(characterName: String, job: Int) {
-        val zoneNotice = Mir2LocalMockServer.findServer(selectedLocalServerId)?.notice
-            ?: "欢迎来到东夷蛮荒。"
+        val zone = Mir2LocalMockServer.findServer(selectedLocalServerId)
+        if (zone == null || !zone.available) {
+            statusToast("模拟区服不可用，不能进入地图")
+            return
+        }
+        val saved = loadLocalCharacters()
+        val character = (0 until saved.length()).mapNotNull { saved.optJSONObject(it) }
+            .firstOrNull { it.optString("name") == characterName }
+        val zoneNotice = zone.notice
         AlertDialog.Builder(this)
             .setTitle("游戏公告")
             .setMessage(zoneNotice + "\n\n当前为本地模拟服务流程，不会连接真实服务器。")
@@ -611,6 +618,12 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 startActivity(Intent(this, Mir2GameActivity::class.java)
                     .putExtra("mir2.character.name", characterName)
                     .putExtra("mir2.character.job", job)
+                    .putExtra("mir2.player.x", zone.spawnX)
+                    .putExtra("mir2.player.y", zone.spawnY)
+                    .putExtra("mir2.player.direction", zone.direction)
+                    .putExtra("mir2.player.sex", character?.optInt("sex", 0) ?: 0)
+                    .putExtra("mir2.player.hair", character?.optInt("hair", 0) ?: 0)
+                    .putExtra("mir2.map.name", zone.mapName)
                     .putExtra("mir2.mode", "single")
                     .putExtra("mir2.account", account))
             }
@@ -753,7 +766,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 isClickable = true
                 setOnClickListener {
                     serverChosen = false
-                    if (onLocalServerSelected != null) showLocalLogin() else showLogin()
+                    showLogin()
                 }
             }
             canvas.addView(closeHit, FrameLayout.LayoutParams(px(24), px(24),
