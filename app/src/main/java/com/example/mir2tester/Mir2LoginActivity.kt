@@ -1462,11 +1462,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         val jobBmps = (74..76).map { try { assets.prgUse(it) } catch (_: Exception) { null } }
         val sexBmps = (77..78).map { try { assets.prgUse(it) } catch (_: Exception) { null } }
         val highlightBmps = (55..59).map { try { assets.prgUse(it) } catch (_: Exception) { null } }
-        val okBmp = try { assets.prgUse(51) } catch (_: Exception) { null }
-        val closeBmp = try { assets.prgUse(52) } catch (_: Exception) { null }
         if (panelBmp == null || jobBmps.any { it == null } || sexBmps.any { it == null } ||
-            highlightBmps.any { it == null } || okBmp == null || closeBmp == null) {
-            statusToast("原版创角素材不完整：需要 Prguse[51/52/55-59/73-78]")
+            highlightBmps.any { it == null }) {
+            statusToast("原版创角素材不完整：需要 Prguse[55-59/73-78]")
             return
         }
 
@@ -1621,32 +1619,59 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
 
-        fun addAction(bitmap: android.graphics.Bitmap, x: Int, y: Int, action: () -> Unit) {
-            val button = ImageView(this).apply {
-                setImageBitmap(bitmap)
-                scaleType = ImageView.ScaleType.FIT_XY
+        fun addHitArea(width: Int, height: Int, x: Int, y: Int, action: () -> Unit) {
+            val hit = View(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                isClickable = true
                 setOnTouchListener { v, event ->
                     when (event.action) {
-                        android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.72f
                         android.view.MotionEvent.ACTION_UP -> {
-                            v.alpha = 1f
-                            if (event.x >= 0f && event.y >= 0f && event.x < v.width && event.y < v.height) action()
+                            val inside = event.x >= 0f && event.y >= 0f &&
+                                event.x < v.width && event.y < v.height
+                            if (inside) action()
                             return@setOnTouchListener true
                         }
-                        android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                        android.view.MotionEvent.ACTION_DOWN,
+                        android.view.MotionEvent.ACTION_CANCEL -> return@setOnTouchListener true
                     }
                     true
                 }
             }
-            overlay.addView(button, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+            overlay.addView(hit, FrameLayout.LayoutParams(px(width), px(height),
                 Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = px(panelX + x); topMargin = px(panelY + y)
             })
         }
-        addAction(okBmp, 95, 359) {
+        // Prguse[73] already contains the OK and close artwork; Delphi only
+        // creates transparent TDButton hit rectangles over those baked pixels.
+        addHitArea(90, 29, 95, 359) {
             val characterName = name.text.toString().trim()
             if (characterName.isBlank()) {
                 name.requestFocus()
+                statusToast("请输入角色名称")
+                return@addHitArea
+            }
+            val randomHair = java.util.Random().nextInt(5) + 1
+            val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            input.hideSoftInputFromWindow(name.windowToken, 0)
+            previewHandler.removeCallbacks(previewAnimation)
+            canvas.removeView(preview)
+            canvas.removeView(overlay)
+            connection.send("createCharacter", JSONObject()
+                .put("name", characterName)
+                .put("job", selectedJob)
+                .put("sex", selectedSex)
+                .put("hair", randomHair))
+            status.text = "正在创建角色…"
+        }
+        addHitArea(18, 20, 246, 30) {
+            val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            input.hideSoftInputFromWindow(name.windowToken, 0)
+            previewHandler.removeCallbacks(previewAnimation)
+            canvas.removeView(preview)
+            canvas.removeView(overlay)
+        }
+        name.requestFocus()
                 statusToast("请输入角色名称")
                 return@addAction
             }
