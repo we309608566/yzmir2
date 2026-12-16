@@ -40,9 +40,7 @@ class Mir2TcpConnection(
         socket = next
         clientCode = 1
         closed.set(false)
-        listener.onConnected()
-
-        // Delphi connectToServer sends CM_PROTOCOL immediately after TCP connect.
+        // Delphi connectToServer sends CM_PROTOCOL before any login packet.
         sendMessage(
             ident = Mir2OriginalProtocol.CM_PROTOCOL,
             recog = CLIENT_VERSION,
@@ -50,6 +48,7 @@ class Mir2TcpConnection(
             tag = 0,
             series = 0
         )
+        listener.onConnected()
         Thread({ readLoop(next) }, "mir2-tcp-reader").apply {
             isDaemon = true
             start()
