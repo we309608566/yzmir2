@@ -1087,6 +1087,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
+        loginCanvas = frame
         frame.post {
             val scale = minOf(frame.width / 800f, frame.height / 600f)
             if (scale <= 0f) return@post
@@ -1202,13 +1203,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             addOriginalPressButton(canvas, 70, 347, 506) {
                 val character = entries.getOrNull(selectedIndex)
                 if (character == null) statusToast("没有可删除的角色")
-                else AlertDialog.Builder(this).setTitle("删除角色")
-                    .setMessage("确定删除角色 ${character.optString("name")} 吗？此操作不可恢复。")
-                    .setPositiveButton("删除") { _, _ ->
-                        connection.send("deleteCharacter", JSONObject().put("name", character.optString("name")))
-                        statusToast("正在删除角色…")
-                        selectedName = ""
-                    }.setNegativeButton("取消", null).show()
+                else showDeleteConfirmDialog(character.optString("name"))
             }
             addOriginalPressButton(canvas, 72, 379, 547) {
                 connection.close()
@@ -1455,6 +1450,101 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             canvas.removeView(overlay)
         }
         name.requestFocus()
+    }
+
+    /** Original DDeletePanel: Prguse[360] plus Yes/No/Cancel button states. */
+    private fun showDeleteConfirmDialog(characterName: String) {
+        val assets = uiAssets ?: return
+        val panel = try { assets.prgUse(360) } catch (_: Exception) { null }
+        val yes = try { assets.prgUse(363) } catch (_: Exception) { null }
+        val no = try { assets.prgUse(367) } catch (_: Exception) { null }
+        val cancel = try { assets.prgUse(365) } catch (_: Exception) { null }
+        val parent = loginCanvas
+        if (panel == null || yes == null || no == null || cancel == null || parent == null) {
+            statusToast("原版删除确认素材缺失：Prguse[360/363/365/367]，未使用系统替代对话框")
+            return
+        }
+        parent.post {
+            val scale = minOf(parent.width / 800f, parent.height / 600f)
+            if (scale <= 0f) return@post
+            fun px(v: Int) = (v * scale).toInt()
+            val frame = FrameLayout(this)
+            parent.addView(frame, FrameLayout.LayoutParams(-1, -1))
+            val canvas = FrameLayout(this)
+            frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
+            canvas.addView(View(this).apply {
+                setBackgroundColor(Color.BLACK)
+                alpha = 0.5f
+            }, FrameLayout.LayoutParams(-1, -1))
+            val panelX = (800 - panel.width) / 2
+            val panelY = (600 - panel.height) / 2
+            canvas.addView(ImageView(this).apply {
+                setImageBitmap(panel)
+                scaleType = ImageView.ScaleType.FIT_XY
+            }, FrameLayout.LayoutParams(px(panel.width), px(panel.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX); topMargin = px(panelY)
+            })
+            canvas.addView(TextView(this).apply {
+                text = "确定删除角色 \"$characterName\"？"
+                setTextColor(Color.WHITE)
+                textSize = 13f * scale
+                gravity = Gravity.CENTER_VERTICAL
+                setShadowLayer(1.5f * scale, scale, scale, Color.BLACK)
+            }, FrameLayout.LayoutParams(px(panel.width - 70), px(32),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + 39); topMargin = px(panelY + 38)
+            })
+
+            fun addModalButton(normal: android.graphics.Bitmap, pressed: android.graphics.Bitmap,
+                               x: Int, onClick: () -> Unit) {
+                val image = ImageView(this).apply {
+                    setImageBitmap(normal)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                }
+                canvas.addView(image, FrameLayout.LayoutParams(px(normal.width), px(normal.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(panelX + x); topMargin = px(panelY + 126)
+                })
+                val hit = View(this).apply {
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnTouchListener { v, event ->
+                        when (event.action) {
+                            android.view.MotionEvent.ACTION_DOWN -> image.setImageBitmap(pressed)
+                            android.view.MotionEvent.ACTION_UP -> {
+                                image.setImageBitmap(normal)
+                                val inside = event.x >= 0f && event.y >= 0f &&
+                                    event.x < v.width && event.y < v.height
+                                if (inside) onClick()
+                                return@setOnTouchListener true
+                            }
+                            android.view.MotionEvent.ACTION_CANCEL -> image.setImageBitmap(normal)
+                        }
+                        true
+                    }
+                }
+                canvas.addView(hit, FrameLayout.LayoutParams(px(normal.width), px(normal.height),
+                    Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = px(panelX + x); topMargin = px(panelY + 126)
+                })
+            }
+            val yesPressed = try { assets.prgUse(364) } catch (_: Exception) { null }
+            val noPressed = try { assets.prgUse(368) } catch (_: Exception) { null }
+            val cancelPressed = try { assets.prgUse(366) } catch (_: Exception) { null }
+            if (yesPressed == null || noPressed == null || cancelPressed == null) {
+                parent.removeView(frame)
+                statusToast("原版删除确认按钮按下状态素材缺失")
+                return@post
+            }
+            addModalButton(yes, yesPressed, 104) {
+                parent.removeView(frame)
+                connection.send("deleteCharacter", JSONObject().put("name", characterName))
+                statusToast("正在删除角色…")
+                selectedName = ""
+            }
+            addModalButton(no, noPressed, 214) { parent.removeView(frame) }
+            addModalButton(cancel, cancelPressed, 324) { parent.removeView(frame) }
+        }
     }
 
     private fun showNotice(lines: JSONArray) {
