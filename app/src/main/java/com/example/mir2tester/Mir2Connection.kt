@@ -107,7 +107,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     2 -> "角色名称已被使用"
                     3 -> "最多创建两个角色"
                     4 -> "创建角色失败"
-                    else -> "创建角色失败（\${message.recog}）"
+                    else -> "创建角色失败（${message.recog}）"
                 }
                 emit("createCharacterResult", JSONObject().put("ok", false).put("error", reason))
             }
@@ -116,7 +116,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             Mir2OriginalProtocol.SM_START_PLAY -> {
                 val raw = "**$loginId/$selectedCharacterName/$certification/" +
-                    "\${Mir2TcpConnection.CLIENT_VERSION}/\${Mir2TcpConnection.RUN_LOGIN_CODE}"
+                    "${Mir2TcpConnection.CLIENT_VERSION}/${Mir2TcpConnection.RUN_LOGIN_CODE}"
                 if (tcp?.sendRaw(raw) != true) {
                     emit("enterGameResult", JSONObject().put("ok", false).put("error", "进入游戏握手发送失败"))
                 }
@@ -126,7 +126,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
             }
             Mir2OriginalProtocol.SM_SEND_NOTICE -> {
                 val lines = JSONArray()
-                body.split('\\n').filter { it.isNotBlank() }.forEach { lines.put(it) }
+                body.split('\n').filter { it.isNotBlank() }.forEach { lines.put(it) }
                 emit("notice", JSONObject().put("lines", lines))
             }
             Mir2OriginalProtocol.SM_NEW_MAP -> {
@@ -163,7 +163,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                         else -> "修改密码失败"
                     }))
             else -> emit("systemMessage", JSONObject().put("message",
-                "原版协议消息：ID=\${message.ident} 参数=\${message.recog}"))
+                "原版协议消息：ID=${message.ident} 参数=${message.recog}"))
         }
     }
 
@@ -214,8 +214,8 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 false
             }
             "changePassword" -> active.sendMessage(Mir2OriginalProtocol.CM_CHANGE_PASSWORD,
-                body = payload.optString("username") + "\\t" +
-                    payload.optString("oldPassword") + "\\t" + payload.optString("newPassword"))
+                body = payload.optString("username") + "\t" +
+                    payload.optString("oldPassword") + "\t" + payload.optString("newPassword"))
             else -> {
                 listener.onError("未移植的原版客户端消息类型：$type")
                 false
