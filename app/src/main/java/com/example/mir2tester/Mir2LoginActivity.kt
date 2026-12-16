@@ -50,6 +50,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var serverUrl = ""
     private var connectedServerUrl = ""
     private var selectedLocalServerId = ""
+    private var selectedServerName = ""
     private val doorHandler = Handler(Looper.getMainLooper())
     private var doorRunnable: Runnable? = null
     private var doorAnimationFinished = true
@@ -694,7 +695,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     gravity = Gravity.CENTER
                     textSize = 11f * scale
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.WHITE)
+                    setTextColor(serverStatusColor(serverStatus))
                     setShadowLayer(2f * scale, scale, scale, Color.BLACK)
                 }
                 canvas.addView(label, FrameLayout.LayoutParams(px(buttonWidth), px(buttonHeight),
@@ -713,6 +714,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                                     event.x < v.width && event.y < v.height
                                 if (inside) {
                                     serverChosen = true
+                                    selectedServerName = serverName
                                     if (onLocalServerSelected != null && zone != null) {
                                         onLocalServerSelected.invoke(zone)
                                     } else if (serverName.isNotBlank()) {
@@ -1128,6 +1130,18 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     scaleType = ImageView.ScaleType.FIT_XY
                 }, FrameLayout.LayoutParams(px(background.width), px(background.height),
                     Gravity.CENTER))
+            }
+
+            if (selectedServerName.isNotBlank()) {
+                canvas.addView(TextView(this).apply {
+                    text = selectedServerName
+                    textSize = 12f * scale
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(1.5f * scale, scale, scale, Color.BLACK)
+                }, FrameLayout.LayoutParams(px(800), px(22), Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = 0; topMargin = px(8)
+                })
             }
 
             fun addInfo(textValue: String, x: Int, y: Int, width: Int) {
@@ -2056,6 +2070,15 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     override fun onError(reason: String) = runOnUiThread {
         connectedServerUrl = ""
         status.text = "连接失败：" + reason + "；请检查服务器地址、端口及网络"
+    }
+
+    private fun serverStatusColor(statusCode: Int): Int = when (statusCode) {
+        0 -> Color.rgb(64, 64, 64)
+        1 -> Color.rgb(0, 255, 0)
+        2 -> Color.rgb(0, 128, 0)
+        3 -> Color.rgb(128, 0, 0)
+        4 -> Color.rgb(255, 0, 0)
+        else -> Color.rgb(255, 255, 0)
     }
 
     private fun serverDisplayLabel(name: String, statusCode: Int): String {
