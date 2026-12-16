@@ -539,9 +539,9 @@ public final class Mir2GameView extends View {
         // layers with their own frame anchors and WORDER-controlled weapon depth.
         PointF base=camera.worldToLogical(playerX,playerY-1f);
         float x=base.x,y=base.y;
-        Mir2ActorAnimation.Action action = !movement.isActive()
-                ? Mir2ActorAnimation.Action.STAND
-                : (runMode ? Mir2ActorAnimation.Action.RUN : Mir2ActorAnimation.Action.WALK);
+        Mir2ActorAnimation.Action action = playerAction == 2
+                ? Mir2ActorAnimation.Action.RUN
+                : (playerAction == 1 ? Mir2ActorAnimation.Action.WALK : Mir2ActorAnimation.Action.STAND);
         int frame = Mir2ActorAnimation.INSTANCE.frameIndex(now, action, facing,
                 movement.isActive() ? movementActionStartedAt : 0L, 0L);
         if(frame<0 || frame>=600) return;
