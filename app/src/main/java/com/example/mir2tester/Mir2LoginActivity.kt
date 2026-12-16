@@ -952,7 +952,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             fields += field
         }
         fun closePanel() { canvas.removeView(overlay) }
-        addOriginalPressButton(overlay, 62, 237, 479) {
+        addOriginalPressButton(overlay, scale, 62, 237, 479) {
             val v = fields.map { it.text.toString() }
             val user = v[0].trim()
             val pw = v[1]
@@ -989,8 +989,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             closePanel()
             requestAccount("register", payload)
         }
-        addOriginalPressButton(overlay, 52, 525, 482) { closePanel() }
-        addOriginalPressButton(overlay, 64, 667, 97) { closePanel() }
+        addOriginalPressButton(overlay, scale, 52, 525, 482) { closePanel() }
+        addOriginalPressButton(overlay, scale, 64, 667, 97) { closePanel() }
         fields.firstOrNull { it.text.isEmpty() }?.requestFocus()
     }
 
@@ -1048,7 +1048,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
         }
         fun closePanel() { canvas.removeView(overlay) }
-        addOriginalPressButton(overlay, 81, 371, 402) {
+        addOriginalPressButton(overlay, scale, 81, 371, 402) {
             if (fields[2].text.toString() != fields[3].text.toString()) {
                 status.text = "两次新密码不一致"
                 fields[3].requestFocus()
@@ -1064,7 +1064,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             closePanel()
             requestAccount("changePassword", payload)
         }
-        addOriginalPressButton(overlay, 52, 465, 401) { closePanel() }
+        addOriginalPressButton(overlay, scale, 52, 465, 401) { closePanel() }
         fields[0].requestFocus()
     }
 
