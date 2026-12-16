@@ -55,6 +55,14 @@ public final class Mir2WorldState {
         ACTORS.remove(id);
     }
 
+    /** Delphi CrashManEx: visible, hold-place, living actors block CanWalkEx/CanRun. */
+    public static synchronized boolean isOccupied(int x, int y) {
+        for (Mir2WorldActor actor : ACTORS.values()) {
+            if (actor.x == x && actor.y == y && actor.blocksMovement()) return true;
+        }
+        return false;
+    }
+
     public static synchronized List<Mir2WorldActor> snapshot() {
         return new ArrayList<>(ACTORS.values());
     }
