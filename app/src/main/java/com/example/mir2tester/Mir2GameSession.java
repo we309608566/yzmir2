@@ -24,9 +24,13 @@ public final class Mir2GameSession {
         updateSequence++;
     }
 
+    /** Send the last server-authoritative tile coordinates, matching Delphi TActor.SendMsg. */
     public static boolean sendMove(boolean run, int dir) {
         Mir2Connection active = connection;
-        return active != null && active.sendGameMove(run, dir);
+        int x = playerX;
+        int y = playerY;
+        if (active == null || x < 0 || y < 0) return false;
+        return active.sendGameMove(run, x, y, dir);
     }
 
     public static synchronized void reset() {
