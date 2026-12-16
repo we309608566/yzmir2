@@ -78,6 +78,9 @@ jobs:
       - name: Increment version after successful build
         shell: bash
         run: |
+          # Rebase on the current branch tip before reading/incrementing the version.
+          git fetch origin "$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
           VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
           VERSION_NAME="$(sed -n 's/.*versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
           test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
