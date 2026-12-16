@@ -1139,51 +1139,33 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 })
             }
 
-            val selectedIndex = entries.indexOfFirst { it.optString("name") == selectedName }
-            val handler = android.os.Handler(mainLooper)
+            characterCanvas = canvas
+            characterCanvasScale = scale
             for (slot in 0..1) {
                 val character = entries.getOrNull(slot) ?: continue
-                val job = character.optInt("job", 0).coerceIn(0, 2)
-                val sex = character.optInt("sex", 0).coerceIn(0, 1)
-                val selected = slot == selectedIndex
-                val slotBase = when (job) {
-                    0 -> if (sex == 0) 71 to 52 else 65 to 55
-                    1 -> if (sex == 0) 77 to 46 else 171 to 97
-                    else -> if (sex == 0) 85 to 63 else 164 to 103
-                }
-                var drawX = slotBase.first + if (slot == 1) 340 else 0
-                var drawY = slotBase.second + if (slot == 1) 2 else 0
-                if (selected && job == 1 && sex == 1) { drawX -= 30; drawY -= 14 }
-                if (selected && job == 2 && sex == 1) { drawX -= 23; drawY -= 20 }
-
-                val firstFrame = if (selected) 40 + job * 40 + sex * 120 else 60 + job * 40 + sex * 120
+                val state = characterVisuals[slot] ?: CharacterVisualState(
+                    freezeState = slot != selectedCharacterSlot,
+                    animationTick = android.os.SystemClock.uptimeMillis()
+                ).also { characterVisuals[slot] = it }
                 val sprite = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
-                fun setSprite(index: Int) {
-                    val bitmap = try { uiAssets?.chrSel(index) } catch (_: Exception) { null } ?: return
-                    sprite.setImageBitmap(bitmap)
-                    sprite.layoutParams = FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
-                        Gravity.TOP or Gravity.LEFT).apply {
-                        leftMargin = px(drawX); topMargin = px(drawY)
-                    }
-                }
-                setSprite(firstFrame)
                 canvas.addView(sprite)
-                if (selected) {
-                    var animationFrame = 0
-                    val animation = object : Runnable {
-                        override fun run() {
-                            if (sprite.parent == null || isFinishing || isDestroyed) return
-                            setSprite(firstFrame + animationFrame)
-                            animationFrame = (animationFrame + 1) % 16
-                            handler.postDelayed(this, 300L)
-                        }
-                    }
-                    sprite.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(v: View) { handler.postDelayed(animation, 300L) }
-                        override fun onViewDetachedFromWindow(v: View) { handler.removeCallbacks(animation) }
-                    })
+                val shade = View(this).apply {
+                    setBackgroundColor(Color.BLACK)
+                    visibility = View.GONE
                 }
+                canvas.addView(shade)
+                val effect = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_XY
+                    alpha = 0.9f
+                    visibility = View.GONE
+                }
+                canvas.addView(effect)
+                state.sprite = sprite
+                state.shade = shade
+                state.effect = effect
+                renderCharacterVisual(slot)
 
+                val job = character.optInt("job", 0).coerceIn(0, 2)
                 val textPositions = if (slot == 0)
                     intArrayOf(136, 476, 136, 513, 136, 548)
                 else intArrayOf(586, 476, 666, 513, 638, 548)
@@ -1191,23 +1173,22 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 addInfo("等级 " + character.optInt("level", 1), textPositions[2], textPositions[3], 100)
                 addInfo(arrayOf("战士", "法师", "道士")[job], textPositions[4], textPositions[5], 100)
             }
+            startCharacterAnimationLoop()
 
             // Delphi's selection buttons are baked into Prguse[65]; only the
             // pressed image is blitted over the background (FState / mirgo UI audit).
             addOriginalPressButton(canvas, 66, 134, 454) {
                 entries.getOrNull(0)?.let {
-                    selectedName = it.optString("name")
-                    showCharacters()
+                    selectCharacterSlot(0)
                 }
             }
             addOriginalPressButton(canvas, 67, 685, 454) {
                 entries.getOrNull(1)?.let {
-                    selectedName = it.optString("name")
-                    showCharacters()
+                    selectCharacterSlot(1)
                 }
             }
             addOriginalPressButton(canvas, 68, 385, 456) {
-                val character = entries.getOrNull(selectedIndex)
+                val character = entries.getOrNull(selectedCharacterSlot)
                 if (character == null) statusToast("请先创建角色")
                 else {
                     pendingName = character.optString("name")
@@ -1221,7 +1202,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             addOriginalPressButton(canvas, 69, 348, 486) { showCreateDialog(canvas, entries) }
             addOriginalPressButton(canvas, 70, 347, 506) {
-                val character = entries.getOrNull(selectedIndex)
+                val character = entries.getOrNull(selectedCharacterSlot)
                 if (character == null) statusToast("没有可删除的角色")
                 else showDeleteConfirmDialog(character.optString("name"))
             }
