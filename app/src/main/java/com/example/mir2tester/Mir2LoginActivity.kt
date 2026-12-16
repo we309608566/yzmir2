@@ -47,7 +47,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var selectedLocalServerId = ""
 
     companion object {
-        private const val DEFAULT_SERVER_URL = "http://127.0.0.1:8080"
+        private const val DEFAULT_SERVER_URL = "127.0.0.1:7000"
         private const val PREFS_NAME = "mir2_connection"
         private const val PREF_SERVER_URL = "server_url"
         private const val FILE_PERMISSION_REQUEST = 7301
@@ -368,7 +368,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             showLocalLogin()
             return
         }
-        showServerSelection { selected ->
+        showServerSelection(null) { selected ->
             if (!Mir2LocalMockServer.isServerSelectable(selected.id)) {
                 statusToast("当前区服维护中，请稍后再试")
                 return@showServerSelection
@@ -586,7 +586,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Server selection: original 800x600 client canvas; button coordinates are main-form absolute coordinates from FState.pas. */
     /** Delphi TLoginScene server overlay: Prguse[256], six server rows, baked close-X hit area. */
-    private fun showServerSelection(onLocalServerSelected: ((Mir2LocalMockServer.Zone) -> Unit)? = null) {
+    private fun showServerSelection(
+        serverList: JSONArray? = null,
+        onLocalServerSelected: ((Mir2LocalMockServer.Zone) -> Unit)? = null
+    ) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
@@ -614,7 +617,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             })
 
             val localZones = if (onLocalServerSelected != null) Mir2LocalMockServer.servers() else emptyList()
-            val activeServerCount = if (onLocalServerSelected != null) localZones.size else 1
+            val activeServerCount = if (onLocalServerSelected != null) localZones.size else serverList?.length() ?: 0
+            if (activeServerCount == 0) {
+                canvas.addView(TextView(this).apply {
+                    text = "服务端未下发可用区服目录，不能跳过选区流程。"
+                    gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 15f * scale
+                }, FrameLayout.LayoutParams(-1, -1))
+                return@post
+            }
             val rowTops = when (activeServerCount) {
                 1 -> listOf(204)
                 2 -> listOf(190, 235)
@@ -635,6 +645,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             val buttonX = panelX + (panelBitmap.width - buttonWidth) / 2
             for (i in 0 until activeServerCount.coerceAtMost(6)) {
                 val zone = localZones.getOrNull(i)
+                val serverEntry = serverList?.optJSONObject(i)
+                val serverName = zone?.name ?: serverEntry?.optString("name").orEmpty()
+                val serverStatus = serverEntry?.optInt("status", 1) ?: 1
                 val image = ImageView(this).apply {
                     setImageBitmap(buttonNormal)
                     scaleType = ImageView.ScaleType.FIT_XY
@@ -643,9 +656,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     Gravity.TOP or Gravity.LEFT).apply {
                     leftMargin = px(buttonX); topMargin = px(panelY + rowTops[i])
                 })
-                val name = zone?.name ?: "区服列表待服务端下发"
                 val label = TextView(this).apply {
-                    text = if (zone != null) "$name  ${zone.population}/${zone.capacity}" else name
+                    text = if (zone != null) "$serverName  ${zone.population}/${zone.capacity}"
+                        else serverDisplayLabel(serverName, serverStatus)
                     gravity = Gravity.CENTER
                     textSize = 11f * scale
                     typeface = Typeface.DEFAULT_BOLD
@@ -670,9 +683,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                                     serverChosen = true
                                     if (onLocalServerSelected != null && zone != null) {
                                         onLocalServerSelected.invoke(zone)
-                                    } else {
-                                        connection.send("selectServer", JSONObject().put("name", name))
-                                        connection.send("listCharacters")
+                                    } else if (serverName.isNotBlank()) {
+                                        connection.send("selectServer", JSONObject().put("name", serverName))
                                     }
                                 }
                                 return@setOnTouchListener true
@@ -767,7 +779,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
             addOriginalButton(panel, assets, 64, 252, 28, scale) { finish() }
 
-            serverAddress = edit("服务器地址，例如 http://192.168.1.10:8080").apply {
+            serverAddress = edit("登录服务器 主机:端口，例如 192.168.1.10:7000").apply {
                 textSize = 12f
                 setSingleLine(true)
                 setText(serverUrl)
@@ -854,10 +866,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     private fun requestAccount(type: String) {
-        val candidate = serverAddress.text.toString().trim().trimEnd('/')
-        val parsed = try { Uri.parse(candidate) } catch (_: Exception) { null }
-        if (parsed == null || parsed.scheme !in listOf("http", "https") || parsed.host.isNullOrBlank()) {
-            status.text = "服务器地址无效，请填写 http://IP:端口 或 https://域名"
+        val candidate = serverAddress.text.toString().trim()
+        try {
+            Mir2Connection.parseAddress(candidate)
+        } catch (e: Exception) {
+            status.text = e.message ?: "服务器地址无效，请填写 主机:端口"
             return
         }
         serverUrl = candidate
@@ -1288,7 +1301,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     override fun onConnected() = runOnUiThread {
         connectedServerUrl = serverUrl
-        status.text = "WebSocket 已连接：$serverUrl"
+        status.text = "原版 TCP 已连接：$serverUrl"
         val action = pendingAction
         pendingAction = "idle"
         if (action != "idle") sendAccount(action)
@@ -1303,7 +1316,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             "loginResult" -> {
                 if (message.optBoolean("ok")) {
                     status.text = "登录成功，正在加载官方选区…"
-                    showServerSelection()
+                    showServerSelection(message.optJSONArray("servers"))
                 } else status.text = "登录失败：" + message.optString("error", "账号或密码错误")
             }
             "characterList" -> {
@@ -1339,6 +1352,18 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     override fun onError(reason: String) = runOnUiThread {
         connectedServerUrl = ""
         status.text = "连接失败：" + reason + "；请检查服务器地址、端口及网络"
+    }
+
+    private fun serverDisplayLabel(name: String, statusCode: Int): String {
+        val state = when (statusCode) {
+            0 -> "维护"
+            1 -> "正常"
+            2 -> "流畅"
+            3 -> "繁忙"
+            4 -> "满员"
+            else -> "未知"
+        }
+        return "$name（$state）"
     }
 
     private fun edit(hintText: String) = EditText(this).apply {
