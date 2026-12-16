@@ -698,7 +698,10 @@ public final class Mir2GameView extends View {
             case Mir2OriginalProtocol.SM_RUN: action = Mir2ActorAnimation.Action.RUN; break;
             case Mir2OriginalProtocol.SM_WALK:
             case Mir2OriginalProtocol.SM_BACKSTEP: action = Mir2ActorAnimation.Action.WALK; break;
+            case Mir2OriginalProtocol.SM_THROW:
             case Mir2OriginalProtocol.SM_HIT: action = Mir2ActorAnimation.Action.ATTACK; break;
+            case Mir2OriginalProtocol.SM_FIRE_HIT: action = Mir2ActorAnimation.Action.FIRE_HIT_READY; break;
+            case Mir2OriginalProtocol.SM_SIT_DOWN: action = Mir2ActorAnimation.Action.SITDOWN; break;
             case Mir2OriginalProtocol.SM_HEAVY_HIT: action = Mir2ActorAnimation.Action.HEAVY_HIT; break;
             case Mir2OriginalProtocol.SM_BIG_HIT: action = Mir2ActorAnimation.Action.BIG_HIT; break;
             case Mir2OriginalProtocol.SM_SPELL: action = Mir2ActorAnimation.Action.SPELL; break;
@@ -708,7 +711,10 @@ public final class Mir2GameView extends View {
             case Mir2OriginalProtocol.SM_NOW_DEATH: action = Mir2ActorAnimation.Action.DIE; break;
             default: action = Mir2ActorAnimation.Action.STAND; break;
         }
-        boolean oneShot = actionCode == Mir2OriginalProtocol.SM_HIT ||
+        boolean oneShot = actionCode == Mir2OriginalProtocol.SM_THROW ||
+            actionCode == Mir2OriginalProtocol.SM_FIRE_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_SIT_DOWN ||
+            actionCode == Mir2OriginalProtocol.SM_HIT ||
             actionCode == Mir2OriginalProtocol.SM_HEAVY_HIT ||
             actionCode == Mir2OriginalProtocol.SM_BIG_HIT ||
             actionCode == Mir2OriginalProtocol.SM_SPELL ||
@@ -771,7 +777,9 @@ public final class Mir2GameView extends View {
             actionCode == Mir2OriginalProtocol.SM_BACKSTEP ||
             actionCode == Mir2OriginalProtocol.SM_ALIVE;
         long actionStart = actor.animationStartTime(now);
-        boolean oneShot = actionCode == Mir2OriginalProtocol.SM_HIT ||
+        boolean oneShot = actionCode == Mir2OriginalProtocol.SM_THROW ||
+            actionCode == Mir2OriginalProtocol.SM_FIRE_HIT ||
+            actionCode == Mir2OriginalProtocol.SM_HIT ||
             actionCode == Mir2OriginalProtocol.SM_HEAVY_HIT ||
             actionCode == Mir2OriginalProtocol.SM_BIG_HIT ||
             actionCode == Mir2OriginalProtocol.SM_SPELL ||
@@ -841,6 +849,8 @@ public final class Mir2GameView extends View {
             case Mir2OriginalProtocol.SM_WALK:
             case Mir2OriginalProtocol.SM_RUN:
             case Mir2OriginalProtocol.SM_BACKSTEP: return actions.walk;
+            case Mir2OriginalProtocol.SM_THROW:
+            case Mir2OriginalProtocol.SM_FIRE_HIT:
             case Mir2OriginalProtocol.SM_HIT:
             case Mir2OriginalProtocol.SM_HEAVY_HIT:
             case Mir2OriginalProtocol.SM_BIG_HIT:
