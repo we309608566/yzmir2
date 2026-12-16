@@ -1203,17 +1203,17 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
             // Delphi's selection buttons are baked into Prguse[65]; only the
             // pressed image is blitted over the background (FState / mirgo UI audit).
-            addOriginalPressButton(canvas, scale, 66, 134, 454) {
+            addOriginalPressButton(canvas, scale, 66, 134, 454, 76, 33) {
                 entries.getOrNull(0)?.let {
                     selectCharacterSlot(0)
                 }
             }
-            addOriginalPressButton(canvas, scale, 67, 685, 454) {
+            addOriginalPressButton(canvas, scale, 67, 685, 454, 76, 33) {
                 entries.getOrNull(1)?.let {
                     selectCharacterSlot(1)
                 }
             }
-            addOriginalPressButton(canvas, scale, 68, 385, 456) {
+            addOriginalPressButton(canvas, scale, 68, 385, 456, 44, 21) {
                 val character = entries.getOrNull(selectedCharacterSlot)
                 if (character == null) statusToast("请先创建角色")
                 else {
@@ -1226,13 +1226,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                     statusToast("正在请求进入游戏…")
                 }
             }
-            addOriginalPressButton(canvas, scale, 69, 348, 486) { showCreateDialog(canvas, entries) }
-            addOriginalPressButton(canvas, scale, 70, 347, 506) {
+            addOriginalPressButton(canvas, scale, 69, 348, 486, 120, 21) { showCreateDialog(canvas, entries) }
+            addOriginalPressButton(canvas, scale, 70, 347, 506, 120, 21) {
                 val character = entries.getOrNull(selectedCharacterSlot)
                 if (character == null) statusToast("没有可删除的角色")
                 else showDeleteConfirmDialog(character.optString("name"))
             }
-            addOriginalPressButton(canvas, scale, 72, 379, 547) {
+            addOriginalPressButton(canvas, scale, 72, 379, 547, 56, 20) {
                 connection.close()
                 connectedServerUrl = ""
                 finish()
@@ -1425,7 +1425,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Delphi TDButton semantics: show the WIL frame only while pressed; click on release-inside. */
     private fun addOriginalPressButton(
-        canvas: FrameLayout, scale: Float, imageIndex: Int, x: Int, y: Int, action: () -> Unit
+        canvas: FrameLayout, scale: Float, imageIndex: Int, x: Int, y: Int,
+        hitWidth: Int, hitHeight: Int, action: () -> Unit
     ) {
         val bitmap = try { uiAssets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
         if (scale <= 0f) return
@@ -1458,7 +1459,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 true
             }
         }
-        canvas.addView(hit, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+        canvas.addView(hit, FrameLayout.LayoutParams(px(hitWidth), px(hitHeight),
             Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = px(x); topMargin = px(y)
         })
