@@ -63,16 +63,42 @@ public final class Mir2UiAssets {
             File dir = dirs.get(i);
             File[] children = dir.listFiles();
             if (children == null) continue;
-            File wix = null, wil = null;
+            File wzx = null, wzl = null, wix = null, wil = null;
             for (File child : children) {
                 if (child.isDirectory()) {
                     if (dirs.size() < 20000) dirs.add(child);
                     continue;
                 }
                 String name = child.getName().toLowerCase(Locale.ROOT);
-                if (name.equals(base + ".wix")) wix = child;
+                if (name.equals(base + ".wzx")) wzx = child;
+                else if (name.equals(base + ".wzl")) wzl = child;
+                else if (name.equals(base + ".wix")) wix = child;
                 else if (name.equals(base + ".wil")) wil = child;
             }
+
+            // Shanda WZL/WZX is preferred when present; WIL/WIX remains a
+            // compatibility path for ten-year client distributions using it.
+            if (wzx != null && wzl != null) {
+                if (wzx.length() < 48 || wzl.length() < 16) {
+                    rejected.append(dir.getAbsolutePath()).append(" [WZX=").append(wzx.length())
+                            .append(" bytes, WZL=").append(wzl.length()).append(" bytes]; ");
+                } else if (isGitLfsPointer(wzl)) {
+                    rejected.append(dir.getAbsolutePath()).append(" [WZL 是 Git LFS 指针文件]; ");
+                } else {
+                    try {
+                        Mir2WixWilReader reader = Mir2WixWilReader.openWzlWzx(
+                                readAll(wzx), wzl, Mir2Palette.rgba());
+                        if (reader.imageCount() > requiredIndex)
+                            return new Loaded(reader, dir.getAbsolutePath() + " (WZL/WZX)");
+                        rejected.append(dir.getAbsolutePath()).append(" [WZL 图片索引不足：")
+                                .append(reader.imageCount()).append("]; ");
+                    } catch (Exception e) {
+                        rejected.append(dir.getAbsolutePath()).append(" [WZL/WZX: ")
+                                .append(e.getMessage()).append("]; ");
+                    }
+                }
+            }
+
             if (wix == null || wil == null) continue;
             if (wix.length() < 48 || wil.length() < 1080) {
                 rejected.append(dir.getAbsolutePath()).append(" [WIX=").append(wix.length())
@@ -87,19 +113,19 @@ public final class Mir2UiAssets {
                 byte[] wixBytes = readAll(wix);
                 Mir2WixWilReader reader = Mir2WixWilReader.open(wixBytes, wil, Mir2Palette.rgba());
                 if (reader.imageCount() <= requiredIndex) {
-                    rejected.append(dir.getAbsolutePath()).append(" [图片索引不足：")
+                    rejected.append(dir.getAbsolutePath()).append(" [WIL 图片索引不足：")
                             .append(reader.imageCount()).append("]; ");
                     continue;
                 }
-                return new Loaded(reader, dir.getAbsolutePath());
+                return new Loaded(reader, dir.getAbsolutePath() + " (WIL/WIX)");
             } catch (Exception e) {
                 rejected.append(dir.getAbsolutePath()).append(" [").append(e.getMessage()).append("]; ");
             }
         }
         String label = base.equals("chrsel") ? "ChrSel" : "Prguse";
-        throw new IOException("未找到可解码的原版 " + label + ".wil/.wix（需要图片索引 " + requiredIndex
-                + "）。检查结果：" + (rejected.length() == 0 ? "目录中没有同目录成对文件" : rejected.toString())
-                + "；请确认 /storage/emulated/0/mir2/ 中的 WIL 是完整素材文件，不是 0KB 或 133 字节 LFS 指针。");
+        throw new IOException("未找到可解码的原版 " + label + " 资源（需要图片索引 " + requiredIndex
+                + "）。请检查同目录 WZL/WZX 或 WIL/WIX 文件对。检查结果："
+                + (rejected.length() == 0 ? "目录中没有可用的成对资源文件" : rejected.toString()));
     }
 
     private static boolean isGitLfsPointer(File file) throws IOException {
