@@ -1,0 +1,102 @@
+package com.example.mir2tester;
+
+/** One server-described actor in the current map, with Delphi-style tile action interpolation. */
+public final class Mir2WorldActor {
+    public final int id;
+    public volatile int x, y, direction, feature, status, featureEx;
+    public volatile String name = "";
+    public volatile int action = 10;
+    public volatile int fromX, fromY, targetX, targetY;
+    public volatile long actionStartedAt, moveStartedAt;
+    public volatile long moveDurationMs = 720L;
+    public volatile boolean moving;
+
+    Mir2WorldActor(int id, int x, int y, int direction, int feature, int status, String name) {
+        this.id = id;
+        this.x = this.fromX = this.targetX = x;
+        this.y = this.fromY = this.targetY = y;
+        this.direction = direction & 7;
+        this.feature = feature;
+        this.status = status;
+        if (name != null) this.name = name;
+        actionStartedAt = android.os.SystemClock.uptimeMillis();
+    }
+
+    synchronized void update(int x, int y, int direction, int feature, int status,
+                             String name, int action, long now) {
+        this.feature = feature;
+        this.status = status;
+        this.direction = direction & 7;
+        if (name != null && !name.isEmpty()) this.name = name;
+        if (action == 10) {
+            this.x = this.fromX = this.targetX = x;
+            this.y = this.fromY = this.targetY = y;
+            this.action = 10;
+            this.moving = false;
+            this.actionStartedAt = now;
+            return;
+        }
+        int steps = action == 13 ? 2 : 1;
+        int dx = deltaX(this.direction);
+        int dy = deltaY(this.direction);
+        this.fromX = this.x;
+        this.fromY = this.y;
+        this.targetX = x;
+        this.targetY = y;
+        // If this actor was first observed mid-motion, infer the previous tile.
+        if (this.fromX == this.targetX && this.fromY == this.targetY) {
+            this.fromX = x - dx * steps;
+            this.fromY = y - dy * steps;
+        }
+        this.x = x;
+        this.y = y;
+        this.action = action;
+        this.actionStartedAt = now;
+        this.moveStartedAt = now;
+        this.moveDurationMs = 720L;
+        this.moving = true;
+    }
+
+    public float renderX(long now) {
+        if (!moving) return x;
+        float p = Math.min(1f, Math.max(0f, (now - moveStartedAt) / (float) moveDurationMs));
+        return fromX + (targetX - fromX) * p;
+    }
+
+    public float renderY(long now) {
+        if (!moving) return y;
+        float p = Math.min(1f, Math.max(0f, (now - moveStartedAt) / (float) moveDurationMs));
+        return fromY + (targetY - fromY) * p;
+    }
+
+    public int animationAction(long now) {
+        return moving && now - moveStartedAt < moveDurationMs ? action : 10;
+    }
+
+    public long animationStartTime(long now) {
+        return animationAction(now) == 10 ? actionStartedAt : moveStartedAt;
+    }
+
+    public int race() { return feature & 0xff; }
+    public int weapon() { return (feature >>> 8) & 0xff; }
+    public int hair() { return (feature >>> 16) & 0xff; }
+    public int dress() { return (feature >>> 24) & 0xff; }
+    public int sex() { return dress() & 1; }
+    public int bodyFileIndex() { return (dress() - sex()) / 2; }
+    public int weaponFileIndex() { return (weapon() - sex()) / 2; }
+
+    private static int deltaX(int direction) {
+        switch (direction & 7) {
+            case 1: case 2: case 3: return 1;
+            case 5: case 6: case 7: return -1;
+            default: return 0;
+        }
+    }
+    private static int deltaY(int direction) {
+        switch (direction & 7) {
+            case 3: case 4: case 5: return 1;
+            case 0: case 1: case 7: return -1;
+            default: return 0;
+        }
+    }
+}
