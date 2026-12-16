@@ -267,7 +267,18 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         root.addView(confirm, LinearLayout.LayoutParams(dp(220), dp(46)).apply { topMargin = dp(14) })
         val back = button("返回主菜单")
         root.addView(back, LinearLayout.LayoutParams(dp(220), dp(42)).apply { topMargin = dp(8) })
-        status.text = "默认测试账号已填入；此登录仅用于本地单机流程。"
+        val accountActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val register = button("注册账号")
+        val changePassword = button("修改密码")
+        accountActions.addView(register, LinearLayout.LayoutParams(dp(132), dp(42)).apply { rightMargin = dp(8) })
+        accountActions.addView(changePassword, LinearLayout.LayoutParams(dp(132), dp(42)))
+        root.addView(accountActions, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
+        register.setOnClickListener { showLocalRegisterDialog() }
+        changePassword.setOnClickListener { showLocalChangePasswordDialog() }
+        status.text = "测试账号：player / 123456；也可注册本地模拟账号。"
         confirm.setOnClickListener {
             val enteredAccount = localUser.text.toString().trim()
             val enteredPassword = localPassword.text.toString()
@@ -287,6 +298,57 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }
         }
         back.setOnClickListener { showMainMenu() }
+    }
+
+    private fun showLocalRegisterDialog() {
+        val name = edit("账号（3-16位字母、数字或下划线）")
+        val pass = edit("密码（至少6位）").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            addView(name); addView(pass)
+        }
+        AlertDialog.Builder(this).setTitle("注册本地模拟账号").setView(panel)
+            .setPositiveButton("注册") { _, _ ->
+                val result = Mir2LocalMockServer.register(name.text.toString(), pass.text.toString())
+                statusToast(when (result) {
+                    Mir2LocalMockServer.AccountResult.SUCCESS -> "注册成功，请使用新账号登录"
+                    Mir2LocalMockServer.AccountResult.INVALID_ACCOUNT -> "账号格式不正确"
+                    Mir2LocalMockServer.AccountResult.WEAK_PASSWORD -> "密码至少需要6位"
+                    Mir2LocalMockServer.AccountResult.ALREADY_EXISTS -> "账号已存在"
+                    else -> "注册失败"
+                })
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun showLocalChangePasswordDialog() {
+        val name = edit("账号").apply { if (account.isNotBlank()) setText(account) }
+        val oldPass = edit("旧密码").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val newPass = edit("新密码（至少6位）").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            addView(name); addView(oldPass); addView(newPass)
+        }
+        AlertDialog.Builder(this).setTitle("修改本地模拟账号密码").setView(panel)
+            .setPositiveButton("确认修改") { _, _ ->
+                val result = Mir2LocalMockServer.changePassword(
+                    name.text.toString(), oldPass.text.toString(), newPass.text.toString()
+                )
+                statusToast(when (result) {
+                    Mir2LocalMockServer.AccountResult.SUCCESS -> "密码修改成功"
+                    Mir2LocalMockServer.AccountResult.ACCOUNT_NOT_FOUND -> "账号不存在"
+                    Mir2LocalMockServer.AccountResult.WRONG_OLD_PASSWORD -> "旧密码不正确"
+                    Mir2LocalMockServer.AccountResult.WEAK_PASSWORD -> "新密码至少需要6位"
+                    else -> "修改密码失败"
+                })
+            }.setNegativeButton("取消", null).show()
     }
 
     /** Load zone records from the local mock-server catalog; no real socket is opened. */
