@@ -1004,7 +1004,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 if (character == null) statusToast("请先创建角色")
                 else {
                     pendingName = character.optString("name")
-                    connection.send("enterGame", JSONObject().put("name", pendingName))
+                    connection.send("enterGame", JSONObject()
+                        .put("name", pendingName)
+                        .put("job", character.optInt("job", 0))
+                        .put("sex", character.optInt("sex", 0))
+                        .put("hair", character.optInt("hair", 0)))
                     statusToast("正在请求进入游戏…")
                 }
             }
