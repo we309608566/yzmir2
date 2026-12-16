@@ -97,6 +97,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         serverUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getString(PREF_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
         uiAssets = try { Mir2UiAssets.load().also { uiAssetError = null } } catch (e: Exception) { uiAssetError = e.message; null }
+        val accountPrefs = getSharedPreferences("mir2_local_accounts", MODE_PRIVATE)
+        Mir2LocalMockServer.configure(object : Mir2AccountStorage {
+            override fun get(key: String): String? = accountPrefs.getString(key, null)
+            override fun put(key: String, value: String) {
+                check(accountPrefs.edit().putString(key, value).commit()) { "无法保存本地账号数据" }
+            }
+        })
         showMainMenu()
     }
 
@@ -354,14 +361,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     /** Load zone records from the local mock-server catalog; no real socket is opened. */
     private fun showLocalServerSelection() {
         val zones = Mir2LocalMockServer.servers()
-        if (zones.isEmpty()) {
-            statusToast("模拟服务器没有返回可用区服")
+        if (zones.none { it.available }) {
+            statusToast("模拟服务器没有可用区服")
             showLocalLogin()
             return
         }
-        showServerSelection {
-            val selected = zones.firstOrNull { it.available }
-            if (selected == null || !Mir2LocalMockServer.isServerSelectable(selected.id)) {
+        showServerSelection { selected ->
+            if (!Mir2LocalMockServer.isServerSelectable(selected.id)) {
                 statusToast("当前区服维护中，请稍后再试")
                 return@showServerSelection
             }
@@ -577,7 +583,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     /** Server selection: original 800x600 client canvas; button coordinates are main-form absolute coordinates from FState.pas. */
-    private fun showServerSelection(onLocalServerSelected: (() -> Unit)? = null) {
+    private fun showServerSelection(onLocalServerSelected: ((Mir2LocalMockServer.Zone) -> Unit)? = null) {
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
         frame.post {
@@ -654,7 +660,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                             val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
                             if (inside) {
                                 serverChosen = true
-                                if (onLocalServerSelected != null) onLocalServerSelected.invoke()
+                                if (onLocalServerSelected != null) {\n                                    val tappedZone = localZones.getOrNull(i)\n                                    if (tappedZone != null) onLocalServerSelected.invoke(tappedZone)\n                                }
                                 else connection.send("listCharacters")
                             }
                             return@setOnTouchListener true
