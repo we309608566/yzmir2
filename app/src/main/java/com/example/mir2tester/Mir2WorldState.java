@@ -31,7 +31,7 @@ public final class Mir2WorldState {
         if (actor == null) return;
         // Delphi attack/struck/death/sit/dig actions animate at the actor's current tile;
         // their message Param/Tag fields are not movement coordinates.
-        actor.setAction(action, android.os.SystemClock.uptimeMillis());
+        actor.setAction(action, direction, android.os.SystemClock.uptimeMillis());
     }
 
     public static synchronized void updateFeature(int id, int feature, int featureEx) {
