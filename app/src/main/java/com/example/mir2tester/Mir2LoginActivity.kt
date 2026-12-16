@@ -299,9 +299,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     /** Local mock authentication: no socket is opened in single-player mode. */
     private fun showLocalLogin() {
         base("单机登录", "本地模拟账号 · 不连接真实服务器")
-        val localUser = edit("账号").apply { setText("player") }
+        val localUser = edit("账号").apply { setText("111111") }
         val localPassword = edit("密码").apply {
-            setText("123456")
+            setText("111111")
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         root.addView(localUser, LinearLayout.LayoutParams(dp(280), dp(46)).apply { topMargin = dp(10) })
@@ -321,24 +321,16 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         root.addView(accountActions, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
         register.setOnClickListener { showLocalRegisterDialog() }
         changePassword.setOnClickListener { showLocalChangePasswordDialog() }
-        status.text = "测试账号：player / 123456；也可注册本地模拟账号。"
+        status.text = "测试模式：账号/密码默认 111111，点击确认直接进入选区。"
         confirm.setOnClickListener {
-            val enteredAccount = localUser.text.toString().trim()
-            val enteredPassword = localPassword.text.toString()
-            when (Mir2LocalMockServer.authenticate(enteredAccount, enteredPassword)) {
-                Mir2LocalMockServer.AuthResult.SUCCESS -> {
-                    account = enteredAccount
-                    selectedName = ""
-                    selectedLocalServerId = ""
-                    serverChosen = false
-                    status.text = "模拟认证成功，正在读取区服列表…"
-                    showLocalServerSelection()
-                }
-                Mir2LocalMockServer.AuthResult.INVALID_CREDENTIALS ->
-                    status.text = "账号或密码错误。测试账号：player / 123456"
-                Mir2LocalMockServer.AuthResult.EMPTY_FIELDS ->
-                    status.text = "请输入账号和密码"
-            }
+            account = localUser.text.toString().trim().ifBlank { "111111" }
+            selectedName = ""
+            selectedLocalServerId = ""
+            selectedServerName = ""
+            serverChosen = false
+            localMockSession = true
+            status.text = "测试登录已放行，正在读取模拟区服列表…"
+            showLocalServerSelection()
         }
         back.setOnClickListener { showLogin() }
     }
@@ -820,15 +812,14 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 textSize = 12f
                 setPadding(px(3), 0, px(3), 0)
                 setBackgroundColor(Color.BLACK)
-                prefillAccountAfterLogin?.let {
-                    setText(it)
-                    prefillAccountAfterLogin = null
-                }
+                setText(prefillAccountAfterLogin ?: "111111")
+                prefillAccountAfterLogin = null
             }
             password = edit("密码").apply {
                 textSize = 12f
                 setPadding(px(3), 0, px(3), 0)
                 setBackgroundColor(Color.BLACK)
+                setText("111111")
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
             panel.addView(username, FrameLayout.LayoutParams(px(140), px(17), Gravity.TOP or Gravity.LEFT).apply {
@@ -1137,20 +1128,19 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     /** Route the unchanged account UI through deterministic local server responses. */
     private fun processLocalMockAccount(type: String, payload: JSONObject) {
         when (type) {
-            "login" -> when (Mir2LocalMockServer.authenticate(account, secret)) {
-                Mir2LocalMockServer.AuthResult.SUCCESS -> {
-                    localMockSession = true
-                    selectedName = ""
-                    selectedLocalServerId = ""
-                    selectedServerName = ""
-                    serverChosen = false
-                    status.text = "本地模拟服务器认证成功，正在读取区服目录…"
-                    showLocalServerSelection()
-                }
-                Mir2LocalMockServer.AuthResult.INVALID_CREDENTIALS ->
-                    status.text = "模拟服务器拒绝登录：账号或密码错误"
-                Mir2LocalMockServer.AuthResult.EMPTY_FIELDS ->
-                    status.text = "请输入账号和密码"
+            "login" -> {
+                // Test-flow login is intentionally permissive: 111111/111111
+                // are the visible defaults and credentials must not block
+                // validation of zone, character, notice, or game-entry flows.
+                if (account.isBlank()) account = "111111"
+                if (secret.isBlank()) secret = "111111"
+                localMockSession = true
+                selectedName = ""
+                selectedLocalServerId = ""
+                selectedServerName = ""
+                serverChosen = false
+                status.text = "测试登录已放行，正在读取模拟区服目录…"
+                showLocalServerSelection()
             }
             "register" -> {
                 val result = Mir2LocalMockServer.register(
