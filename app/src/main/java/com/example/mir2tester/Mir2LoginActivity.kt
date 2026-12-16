@@ -1311,7 +1311,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         // Delphi EdChrName: parent=FrmMain; absolute position DCreateChr.Left+62, Top+104.
         overlay.addView(name, FrameLayout.LayoutParams(px(128), px(20),
             Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = px(panelX + 62); topMargin = px(panelY + 104)
+            leftMargin = px(panelX + 63); topMargin = px(panelY + 79)
         })
 
         var selectedJob = 0
