@@ -40,8 +40,12 @@ public final class Mir2GameView extends View {
     private long movementActionStartedAt;
     private long lastMoveSendTick;
     private long lastServerSequence = -1L;
+    private long lastActionResultSequence = -1L;
     private boolean playerMoving;
     private int playerAction; // 0=stand, 1=walk, 2=run
+    private boolean playerActionAcked = true;
+    private boolean playerActionFinished;
+    private int moveStartFacing;
     private float moveStartX, moveStartY, moveTargetX, moveTargetY;
     private long moveStartTick;
     private long moveDurationMs = 720L; // Delphi HA walk/run: 6 frames × 120ms
@@ -367,7 +371,43 @@ public final class Mir2GameView extends View {
                 playerAction = 0;
                 movementActionStartedAt = now;
             }
+            playerActionAcked = true;
+            playerActionFinished = false;
             lastServerSequence = serverSequence;
+        }
+
+        // Delphi SendActMsg locks the next action until the server returns +GOOD/+FAIL.
+        long actionSequence = Mir2GameSession.actionResultSequence;
+        if (actionSequence != lastActionResultSequence) {
+            lastActionResultSequence = actionSequence;
+            if (playerAction != 0 && !playerActionAcked) {
+                if (Mir2GameSession.lastActionAccepted) {
+                    playerActionAcked = true;
+                    if (playerActionFinished) {
+                        playerAction = 0;
+                        playerActionFinished = false;
+                        movementActionStartedAt = now;
+                    }
+                } else {
+                    playerX = moveStartX;
+                    playerY = moveStartY;
+                    facing = moveStartFacing;
+                    playerMoving = false;
+                    playerAction = 0;
+                    playerActionAcked = true;
+                    playerActionFinished = false;
+                    movementActionStartedAt = now;
+                }
+            }
+        }
+        if (playerAction != 0 && !playerActionAcked && now - lastMoveSendTick > 10_000L) {
+            // Delphi ServerAcceptNextAction has the same 10-second safety unlock.
+            playerActionAcked = true;
+            if (playerActionFinished) {
+                playerAction = 0;
+                playerActionFinished = false;
+                movementActionStartedAt = now;
+            }
         }
 
         // TActor.Run moves the local actor immediately to the command target and
@@ -381,12 +421,17 @@ public final class Mir2GameView extends View {
                 playerX = moveTargetX;
                 playerY = moveTargetY;
                 playerMoving = false;
-                playerAction = 0;
-                movementActionStartedAt = now;
+                playerActionFinished = true;
+                if (playerActionAcked) {
+                    playerAction = 0;
+                    playerActionFinished = false;
+                    movementActionStartedAt = now;
+                }
             }
         }
 
-        if (map != null && movement.isActive() && !playerMoving && now - lastMoveSendTick >= 50L) {
+        if (map != null && movement.isActive() && !playerMoving && playerAction == 0 &&
+            now - lastMoveSendTick >= 50L) {
             int direction = movement.direction();
             int dx = movement.tileDeltaX();
             int dy = movement.tileDeltaY();
@@ -425,7 +470,7 @@ public final class Mir2GameView extends View {
                 }
             }
         }
-        if (movement.isActive() || playerMoving) postInvalidateOnAnimation();
+        if (movement.isActive() || playerMoving || playerAction != 0) postInvalidateOnAnimation();
         canvas.drawColor(Color.rgb(25,32,24));
         viewport.configure(getWidth(), getHeight(), getResources().getDisplayMetrics().density);
         viewport.begin(canvas);
@@ -459,12 +504,15 @@ public final class Mir2GameView extends View {
     private void beginLocalMove(int targetX, int targetY, int direction, boolean run, long now) {
         moveStartX = playerX;
         moveStartY = playerY;
+        moveStartFacing = facing;
         moveTargetX = targetX;
         moveTargetY = targetY;
         moveStartTick = now;
         moveDurationMs = 720L; // Delphi ActWalk/ActRun are six 120ms frames.
         playerMoving = true;
         playerAction = run ? 2 : 1;
+        playerActionAcked = false;
+        playerActionFinished = false;
         movementActionStartedAt = now;
         facing = direction;
         lastMoveSendTick = now;
