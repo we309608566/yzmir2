@@ -40,14 +40,8 @@ class Mir2TcpConnection(
         socket = next
         clientCode = 1
         closed.set(false)
-        // Delphi connectToServer sends CM_PROTOCOL before any login packet.
-        sendMessage(
-            ident = Mir2OriginalProtocol.CM_PROTOCOL,
-            recog = CLIENT_VERSION,
-            param = 0,
-            tag = 0,
-            series = 0
-        )
+        // The target Delphi client's CSocketConnect event does not emit CM_PROTOCOL.
+        // It transitions by connection state: login packet, character query, or run-login.
         listener.onConnected()
         Thread({ readLoop(next) }, "mir2-tcp-reader").apply {
             isDaemon = true
