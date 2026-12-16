@@ -27,6 +27,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private lateinit var connection: Mir2Connection
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
+    private var loginCanvas: FrameLayout? = null
+    private var pendingAccountPayload: JSONObject = JSONObject()
     private lateinit var username: EditText
     private lateinit var password: EditText
     private lateinit var serverAddress: EditText
@@ -729,6 +731,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             if (scale <= 0f) return@post
             fun px(v: Int) = (v * scale).toInt()
             val canvas = FrameLayout(this)
+            loginCanvas = canvas
             frame.addView(canvas, FrameLayout.LayoutParams(px(800), px(600), Gravity.CENTER))
             if (panelBg == null) {
                 canvas.addView(TextView(this).apply {
@@ -763,20 +766,18 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 setBackgroundColor(Color.BLACK)
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
-            panel.addView(username, FrameLayout.LayoutParams(px(137), px(18), Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(98); topMargin = px(86)
+            panel.addView(username, FrameLayout.LayoutParams(px(140), px(17), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(96); topMargin = px(85)
             })
-            panel.addView(password, FrameLayout.LayoutParams(px(137), px(18), Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(98); topMargin = px(118)
+            panel.addView(password, FrameLayout.LayoutParams(px(141), px(17), Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(96); topMargin = px(117)
             })
             username.setOnEditorActionListener { _, _, _ -> password.requestFocus(); true }
             password.setOnEditorActionListener { _, _, _ -> submitLogin(); true }
 
-            addOriginalButton(panel, assets, 62, 171, 165, scale) { submitLogin() }
-            addOriginalButton(panel, assets, 61, 24, 207, scale) { showRegisterDialog() }
-            addOriginalButton(panel, assets, 53, 111, 207, scale) {
-                status.text = "原版改密窗口资源已识别，改密协议尚未由服务端开放"
-            }
+            addOriginalButton(panel, assets, 62, 168, 165, scale) { submitLogin() }
+            addOriginalButton(panel, assets, 61, 26, 204, scale) { showRegisterDialog() }
+            addOriginalButton(panel, assets, 53, 131, 204, scale) { showChangePasswordPanel() }
             addOriginalButton(panel, assets, 64, 252, 28, scale) { finish() }
 
             serverAddress = edit("登录服务器 主机:端口，例如 192.168.1.10:7000").apply {
@@ -810,27 +811,35 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     ) {
         val bitmap = try { assets?.prgUse(imageIndex) } catch (_: Exception) { null } ?: return
         fun px(v: Int) = (v * scale).toInt()
-        val button = ImageButton(this).apply {
+        val pressed = ImageView(this).apply {
             setImageBitmap(bitmap)
             scaleType = ImageView.ScaleType.FIT_XY
+            visibility = View.GONE
+            isClickable = false
+        }
+        panel.addView(pressed, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = px(x); topMargin = px(y)
+        })
+        val hit = View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            alpha = 1f
+            isClickable = true
             setOnTouchListener { view, event ->
                 when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> view.alpha = 0.72f
+                    android.view.MotionEvent.ACTION_DOWN -> pressed.visibility = View.VISIBLE
                     android.view.MotionEvent.ACTION_UP -> {
-                        view.alpha = 1f
+                        pressed.visibility = View.GONE
                         val inside = event.x >= 0f && event.y >= 0f &&
                             event.x < view.width && event.y < view.height
                         if (inside) action()
                         return@setOnTouchListener true
                     }
-                    android.view.MotionEvent.ACTION_CANCEL -> view.alpha = 1f
+                    android.view.MotionEvent.ACTION_CANCEL -> pressed.visibility = View.GONE
                 }
                 true
             }
         }
-        panel.addView(button, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
+        panel.addView(hit, FrameLayout.LayoutParams(px(bitmap.width), px(bitmap.height),
             Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = px(x); topMargin = px(y)
         })
