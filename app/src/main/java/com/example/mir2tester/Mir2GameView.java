@@ -608,7 +608,6 @@ public final class Mir2GameView extends View {
         List<ActorDrawItem> actors = new ArrayList<>();
         actors.add(new ActorDrawItem(null, true, playerX, playerY));
         for (Mir2WorldActor actor : Mir2WorldState.snapshot()) {
-            if (actor.race() != 0) continue; // Human actor layer; monster/NPC action libraries are handled separately.
             float ax = actor.renderX(now);
             float ay = actor.renderY(now);
             if (ax < left - 2 || ax > right + 2 || ay < top - 2 || ay > bottom + 2) continue;
@@ -642,8 +641,18 @@ public final class Mir2GameView extends View {
         else if (item.actor != null) drawWorldActor(canvas, item.actor, now);
     }
 
-    /** Human actor draw follows THumActor's body/hair/weapon and WORDER passes. */
     private void drawWorldActor(Canvas c, Mir2WorldActor actor, long now) {
+        if (actor.race() == 0) {
+            drawHumanWorldActor(c, actor, now);
+        } else if (actor.race() == 50) {
+            drawNpcWorldActor(c, actor, now);
+        } else {
+            drawMonsterWorldActor(c, actor, now);
+        }
+    }
+
+    /** Human actor draw follows THumActor's body/hair/weapon and WORDER passes. */
+    private void drawHumanWorldActor(Canvas c, Mir2WorldActor actor, long now) {
         int sex = actor.sex();
         int dress = actor.dress();
         int weaponNumber = actor.weapon();
@@ -709,6 +718,97 @@ public final class Mir2GameView extends View {
             paint.clearShadowLayer();
             paint.setTextAlign(Paint.Align.LEFT);
         }
+    }
+
+    private void drawNpcWorldActor(Canvas c, Mir2WorldActor actor, long now) {
+        int appearance = actor.appearance();
+        if (appearance >= 42 && appearance <= 47) return; // Delphi TNpcActor uses effect-only layers for these appearances.
+        Mir2MonsterActions.MonsterAction actions = Mir2MonsterActions.forRace(50, appearance);
+        int actionCode = actor.animationAction(now);
+        Mir2MonsterActions.ActionInfo actionInfo = monsterActionInfo(actions, actionCode);
+        if (actionInfo == null || actionInfo.frame <= 0) return;
+        boolean loop = actionCode == Mir2OriginalProtocol.SM_TURN ||
+            actionCode == Mir2OriginalProtocol.SM_WALK || actionCode == Mir2OriginalProtocol.SM_RUN;
+        int frame = Mir2MonsterActions.frameIndex(actionInfo, actor.direction, now,
+            actor.animationStartTime(now), loop);
+        if (frame < 0) return;
+        if (actionCode == Mir2OriginalProtocol.SM_WALK || actionCode == Mir2OriginalProtocol.SM_RUN) {
+            actor.setMoveDurationMs(Math.max(1, actions.walk.frame * actions.walk.frameTime));
+        }
+        ensureExtraLibrary("npc");
+        Mir2WixWilReader library = libraries.get("npc");
+        if (library == null) return;
+        int imageIndex = Mir2MonsterActions.getNpcOffset(appearance) + frame;
+        Bitmap bitmap = texture(library, "npc", imageIndex);
+        if (bitmap == null) return;
+        PointF base = camera.worldToLogical(actor.renderX(now), actor.renderY(now) - 1f);
+        drawActorBitmap(c, bitmap, library, imageIndex, base.x, base.y);
+        drawWorldActorName(c, actor.name, base.x, base.y, bitmap);
+    }
+
+    private void drawMonsterWorldActor(Canvas c, Mir2WorldActor actor, long now) {
+        int appearance = actor.appearance();
+        int fileNumber = appearance / 10;
+        String key = fileNumber == 80 ? "dragon" : (fileNumber == 90 ? "effect" : "mon" + fileNumber);
+        Mir2MonsterActions.MonsterAction actions = Mir2MonsterActions.forRace(actor.race(), appearance);
+        int actionCode = actor.animationAction(now);
+        Mir2MonsterActions.ActionInfo actionInfo = monsterActionInfo(actions, actionCode);
+        if (actionInfo == null || actionInfo.frame <= 0) return;
+        boolean loop = actionCode == Mir2OriginalProtocol.SM_TURN ||
+            actionCode == Mir2OriginalProtocol.SM_WALK || actionCode == Mir2OriginalProtocol.SM_RUN;
+        int frame = Mir2MonsterActions.frameIndex(actionInfo, actor.direction, now,
+            actor.animationStartTime(now), loop);
+        if (frame < 0) return;
+        if (actionCode == Mir2OriginalProtocol.SM_WALK || actionCode == Mir2OriginalProtocol.SM_RUN) {
+            actor.setMoveDurationMs(Math.max(1, actions.walk.frame * actions.walk.frameTime));
+        }
+        ensureExtraLibrary(key);
+        Mir2WixWilReader library = libraries.get(key);
+        if (library == null && fileNumber != 0) {
+            ensureExtraLibrary("mon0");
+            library = libraries.get("mon0");
+            key = "mon0";
+        }
+        if (library == null) return;
+        int imageIndex = Mir2MonsterActions.getMonOffset(appearance) + frame;
+        Bitmap bitmap = texture(library, key, imageIndex);
+        if (bitmap == null) return;
+        PointF base = camera.worldToLogical(actor.renderX(now), actor.renderY(now) - 1f);
+        drawActorBitmap(c, bitmap, library, imageIndex, base.x, base.y);
+        drawWorldActorName(c, actor.name, base.x, base.y, bitmap);
+    }
+
+    private Mir2MonsterActions.ActionInfo monsterActionInfo(
+        Mir2MonsterActions.MonsterAction actions, int actionCode) {
+        if (actions == null) return null;
+        switch (actionCode) {
+            case Mir2OriginalProtocol.SM_WALK:
+            case Mir2OriginalProtocol.SM_RUN:
+            case Mir2OriginalProtocol.SM_BACKSTEP: return actions.walk;
+            case Mir2OriginalProtocol.SM_HIT:
+            case Mir2OriginalProtocol.SM_HEAVY_HIT:
+            case Mir2OriginalProtocol.SM_BIG_HIT:
+            case Mir2OriginalProtocol.SM_SPELL:
+            case Mir2OriginalProtocol.SM_POWER_HIT:
+            case Mir2OriginalProtocol.SM_LONG_HIT: return actions.attack;
+            case Mir2OriginalProtocol.SM_STRUCK: return actions.struck;
+            case Mir2OriginalProtocol.SM_DEATH: return actions.die;
+            case Mir2OriginalProtocol.SM_SKELETON:
+            case Mir2OriginalProtocol.SM_NOW_DEATH: return actions.death;
+            default: return actions.stand;
+        }
+    }
+
+    private void drawWorldActorName(Canvas c, String name, float x, float y, Bitmap bitmap) {
+        if (name == null || name.isEmpty()) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.WHITE);
+        paint.setTextSize(12f * scale);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setShadowLayer(2f * scale, scale, scale, Color.BLACK);
+        c.drawText(name, x + (bitmap == null ? 24f : bitmap.getWidth() * scale / 2f), y - 4f * scale, paint);
+        paint.clearShadowLayer();
+        paint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawPlayer(Canvas c,long now) {
