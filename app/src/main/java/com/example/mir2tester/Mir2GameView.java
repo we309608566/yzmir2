@@ -373,6 +373,7 @@ public final class Mir2GameView extends View {
                 movementActionStartedAt = now;
             }
             playerActionAcked = true;
+            actionLockPending = false;
             playerActionFinished = false;
             lastServerSequence = serverSequence;
         }
