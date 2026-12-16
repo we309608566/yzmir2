@@ -44,6 +44,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     private var serverChosen = false
     private var serverUrl = ""
     private var connectedServerUrl = ""
+    private var selectedLocalServerId = ""
 
     companion object {
         private const val DEFAULT_SERVER_URL = "http://127.0.0.1:8080"
@@ -274,6 +275,8 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 Mir2LocalMockServer.AuthResult.SUCCESS -> {
                     account = enteredAccount
                     selectedName = ""
+                    selectedLocalServerId = ""
+                    serverChosen = false
                     status.text = "模拟认证成功，正在读取区服列表…"
                     showLocalServerSelection()
                 }
@@ -296,10 +299,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
         showServerSelection {
             val selected = zones.firstOrNull { it.available }
-            if (selected == null) {
+            if (selected == null || !Mir2LocalMockServer.isServerSelectable(selected.id)) {
                 statusToast("当前区服维护中，请稍后再试")
                 return@showServerSelection
             }
+            selectedLocalServerId = selected.id
             serverChosen = true
             showLocalCharacterSelection()
         }
@@ -432,7 +436,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             }.setNegativeButton("取消", null).show()
     }
 
-    private fun localCharactersKey() = "single_characters:$account"
+    private fun localCharactersKey() = "single_characters:$account:$selectedLocalServerId"
 
     private fun loadLocalCharacters(): JSONArray = try {
         JSONArray(getSharedPreferences("mir2_single_player", MODE_PRIVATE)
