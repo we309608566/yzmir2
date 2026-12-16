@@ -134,6 +134,13 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 currentMapX = message.recog
                 currentMapY = message.param
             }
+            Mir2OriginalProtocol.SM_TURN,
+            Mir2OriginalProtocol.SM_WALK,
+            Mir2OriginalProtocol.SM_RUN,
+            Mir2OriginalProtocol.SM_MOVE_FAIL -> {
+                Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
+            }
+
             Mir2OriginalProtocol.SM_LOGON -> {
                 val feature = if (rawBody.size >= 4)
                     java.nio.ByteBuffer.wrap(rawBody, 0, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int else 0
@@ -158,6 +165,7 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                     .put("hair", hair)
                     .put("weapon", weapon)
                     .put("sex", hair and 1)
+                Mir2GameSession.updatePlayer(message.recog, message.param, message.tag, message.series and 0xff)
                 val map = JSONObject().put("name", currentMapName).put("x", currentMapX).put("y", currentMapY)
                 emit("enterGame", JSONObject().put("player", player).put("map", map)
                     .put("rawLogonBodyLength", rawBody.size))
@@ -252,6 +260,11 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
                 false
             }
         }
+    }
+
+    fun sendGameMove(run: Boolean, direction: Int): Boolean {
+        val ident = if (run) Mir2OriginalProtocol.CM_RUN else Mir2OriginalProtocol.CM_WALK
+        return tcp?.sendMessage(ident, param = direction.coerceIn(0, 7)) == true
     }
 
     fun close() {
