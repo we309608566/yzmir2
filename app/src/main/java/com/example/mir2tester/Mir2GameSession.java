@@ -10,6 +10,8 @@ public final class Mir2GameSession {
     public static volatile int playerY = -1;
     public static volatile int direction = 4;
     public static volatile long updateSequence = 0L;
+    public static volatile long actionResultSequence = 0L;
+    public static volatile boolean lastActionAccepted = true;
 
     public static synchronized void attach(Mir2Connection value) {
         connection = value;
@@ -22,6 +24,11 @@ public final class Mir2GameSession {
         playerY = y;
         direction = Math.max(0, Math.min(7, dir));
         updateSequence++;
+    }
+
+    public static synchronized void reportActionResult(boolean accepted) {
+        lastActionAccepted = accepted;
+        actionResultSequence++;
     }
 
     /** Send a local CM_WALK/CM_RUN action to its target tile, as TActor.Run does. */
@@ -51,6 +58,8 @@ public final class Mir2GameSession {
         playerX = -1;
         playerY = -1;
         direction = 4;
+        lastActionAccepted = true;
+        actionResultSequence++;
         updateSequence++;
     }
 }
