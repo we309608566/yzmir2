@@ -24,13 +24,18 @@ public final class Mir2GameSession {
         updateSequence++;
     }
 
-    /** Send the last server-authoritative tile coordinates, matching Delphi TActor.SendMsg. */
-    public static boolean sendMove(boolean run, int dir) {
+    /** Send a local CM_WALK/CM_RUN action to its target tile, as TActor.Run does. */
+    public static boolean sendMove(boolean run, int targetX, int targetY, int dir) {
         Mir2Connection active = connection;
-        int x = playerX;
-        int y = playerY;
+        if (active == null || playerX < 0 || playerY < 0) return false;
+        return active.sendGameMove(run, targetX, targetY, dir);
+    }
+
+    /** Direction-only CM_TURN is sent when the requested tile is blocked. */
+    public static boolean sendTurn(int x, int y, int dir) {
+        Mir2Connection active = connection;
         if (active == null || x < 0 || y < 0) return false;
-        return active.sendGameMove(run, x, y, dir);
+        return active.sendGameTurn(x, y, dir);
     }
 
     public static synchronized void reset() {
