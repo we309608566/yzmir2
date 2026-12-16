@@ -297,9 +297,16 @@ class Mir2Connection(private val listener: Listener) : Mir2TcpConnection.Listene
         }
     }
 
-    fun sendGameMove(run: Boolean, direction: Int): Boolean {
+    /** Delphi TActor.SendMsg(CM_WALK/CM_RUN, currX, currY, direction, 0, 0, '', 0). */
+    fun sendGameMove(run: Boolean, x: Int, y: Int, direction: Int): Boolean {
         val ident = if (run) Mir2OriginalProtocol.CM_RUN else Mir2OriginalProtocol.CM_WALK
-        return tcp?.sendMessage(ident, param = direction.coerceIn(0, 7)) == true
+        return tcp?.sendMessage(
+            ident = ident,
+            recog = x,
+            param = y,
+            tag = direction.coerceIn(0, 7),
+            series = 0
+        ) == true
     }
 
     fun close() {
