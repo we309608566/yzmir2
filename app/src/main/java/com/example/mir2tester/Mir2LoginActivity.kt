@@ -1230,7 +1230,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             addOriginalPressButton(canvas, scale, 70, 347, 506, 120, 21) {
                 val character = entries.getOrNull(selectedCharacterSlot)
                 if (character == null) statusToast("没有可删除的角色")
-                else showDeleteConfirmDialog(character.optString("name"))
+                else showDeleteConfirmDialog(canvas, character.optString("name"))
             }
             addOriginalPressButton(canvas, scale, 72, 379, 547, 56, 20) {
                 connection.close()
@@ -1695,14 +1695,13 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
     }
 
     /** Original DDeletePanel: Prguse[360] plus Yes/No/Cancel button states. */
-    private fun showDeleteConfirmDialog(characterName: String) {
+    private fun showDeleteConfirmDialog(parent: FrameLayout, characterName: String) {
         val assets = uiAssets ?: return
         val panel = try { assets.prgUse(360) } catch (_: Exception) { null }
         val yes = try { assets.prgUse(363) } catch (_: Exception) { null }
         val no = try { assets.prgUse(367) } catch (_: Exception) { null }
         val cancel = try { assets.prgUse(365) } catch (_: Exception) { null }
-        val parent = loginCanvas
-        if (panel == null || yes == null || no == null || cancel == null || parent == null) {
+        if (panel == null || yes == null || no == null || cancel == null) {
             statusToast("原版删除确认素材缺失：Prguse[360/363/365/367]，未使用系统替代对话框")
             return
         }
