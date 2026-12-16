@@ -12,6 +12,10 @@ public final class Mir2WorldActor {
     public volatile boolean moving;
 
     Mir2WorldActor(int id, int x, int y, int direction, int feature, int status, String name) {
+        this(id, x, y, direction, feature, status, name, android.os.SystemClock.uptimeMillis());
+    }
+
+    Mir2WorldActor(int id, int x, int y, int direction, int feature, int status, String name, long now) {
         this.id = id;
         this.x = this.fromX = this.targetX = x;
         this.y = this.fromY = this.targetY = y;
@@ -19,7 +23,7 @@ public final class Mir2WorldActor {
         this.feature = feature;
         this.status = status;
         if (name != null) this.name = name;
-        actionStartedAt = android.os.SystemClock.uptimeMillis();
+        actionStartedAt = now;
     }
 
     synchronized void update(int x, int y, int direction, int feature, int status,
