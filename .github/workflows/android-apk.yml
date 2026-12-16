@@ -8,6 +8,12 @@ on:
 permissions:
   contents: write
 
+# Only one versioning/release job may run per branch. Without this lock,
+# simultaneous pushes race while uploading the same tag and incrementing versionCode.
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
