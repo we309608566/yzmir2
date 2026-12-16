@@ -26,6 +26,13 @@ public final class Mir2WorldState {
         }
     }
 
+    public static synchronized void updateAction(int id, int x, int y, int direction, int action) {
+        Mir2WorldActor actor = ACTORS.get(id);
+        if (actor == null) return;
+        actor.update(x, y, direction, actor.feature, actor.status, actor.name, action,
+                android.os.SystemClock.uptimeMillis());
+    }
+
     public static synchronized void updateFeature(int id, int feature, int featureEx) {
         Mir2WorldActor actor = ACTORS.get(id);
         if (actor == null) return;
