@@ -820,7 +820,7 @@ public final class Mir2GameView extends View {
         }
         ensureExtraLibrary(key);
         Mir2WixWilReader library = libraries.get(key);
-        if (library == null && fileNumber != 0) {
+        if (library == null && fileNumber >= 0 && fileNumber < 80) {
             ensureExtraLibrary("mon1");
             library = libraries.get("mon1");
             key = "mon1";
