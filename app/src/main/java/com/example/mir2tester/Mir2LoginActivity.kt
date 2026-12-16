@@ -972,6 +972,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
      * The create window is an overlay on the existing character-select scene,
      * uses the original Prguse frames, and preserves the two-slot/job/sex flow.
      */
+    /**
+     * Delphi TSelectChrScene.MakeNewChar/SelChrNewOk port.
+     * This is an overlay on the existing selection scene, not a replacement screen.
+     * Coordinates and baked/selected image behavior follow the ten-year mirgo reference.
+     */
     private fun showCreateDialog(canvas: FrameLayout, existing: List<JSONObject>) {
         if (existing.size >= 2) {
             statusToast("每个账号只能创建两个角色")
@@ -979,9 +984,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         }
         val assets = uiAssets ?: return
         val panelBmp = try { assets.prgUse(73) } catch (_: Exception) { null }
-        val jobBmps = (74..76).map { index -> try { assets.prgUse(index) } catch (_: Exception) { null } }
-        val sexBmps = (77..78).map { index -> try { assets.prgUse(index) } catch (_: Exception) { null } }
-        val highlightBmps = (55..59).map { index -> try { assets.prgUse(index) } catch (_: Exception) { null } }
+        val jobBmps = (74..76).map { try { assets.prgUse(it) } catch (_: Exception) { null } }
+        val sexBmps = (77..78).map { try { assets.prgUse(it) } catch (_: Exception) { null } }
+        val highlightBmps = (55..59).map { try { assets.prgUse(it) } catch (_: Exception) { null } }
         val okBmp = try { assets.prgUse(51) } catch (_: Exception) { null }
         val closeBmp = try { assets.prgUse(52) } catch (_: Exception) { null }
         if (panelBmp == null || jobBmps.any { it == null } || sexBmps.any { it == null } ||
@@ -994,12 +999,10 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
         if (scale <= 0f) return
         fun px(v: Int) = (v * scale).toInt()
         val slot = existing.size
-        // Delphi MakeNewChar: slot 0 opens on the right; slot 1 opens on the left.
-        val panelX = if (slot == 0) 469 else 87
+        val panelX = if (slot == 1) 87 else 469
         val panelY = 63
         val overlay = FrameLayout(this)
         canvas.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-
         overlay.addView(ImageView(this).apply {
             setImageBitmap(panelBmp)
             scaleType = ImageView.ScaleType.FIT_XY
@@ -1018,65 +1021,102 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
             setBackgroundColor(Color.BLACK)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         }
-        overlay.addView(name, FrameLayout.LayoutParams(px(129), px(21),
+        // Delphi EdChrName: parent=FrmMain; absolute position DCreateChr.Left+62, Top+104.
+        overlay.addView(name, FrameLayout.LayoutParams(px(128), px(20),
             Gravity.TOP or Gravity.LEFT).apply {
-            leftMargin = px(panelX + 63); topMargin = px(panelY + 79)
+            leftMargin = px(panelX + 62); topMargin = px(panelY + 104)
         })
 
         var selectedJob = 0
         var selectedSex = 0
-        val optionHighlights = mutableListOf<ImageView>()
-        fun addOption(base: android.graphics.Bitmap, highlight: android.graphics.Bitmap,
-                      x: Int, y: Int, selected: Boolean, onSelect: () -> Unit) {
-            val image = ImageView(this).apply {
+        val jobHighlights = mutableListOf<ImageView>()
+        val sexHighlights = mutableListOf<ImageView>()
+
+        fun addChoice(base: android.graphics.Bitmap, highlight: android.graphics.Bitmap,
+                      x: Int, y: Int, selected: Boolean, selectedList: MutableList<ImageView>,
+                      onSelect: () -> Unit) {
+            val baseImage = ImageView(this).apply {
                 setImageBitmap(base)
                 scaleType = ImageView.ScaleType.FIT_XY
-                isClickable = true
-                setOnClickListener { onSelect() }
+                visibility = View.GONE
+                isClickable = false
             }
-            overlay.addView(image, FrameLayout.LayoutParams(px(base.width), px(base.height),
-                Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(panelX + x); topMargin = px(panelY + y)
-            })
-            val hi = ImageView(this).apply {
+            val hiImage = ImageView(this).apply {
                 setImageBitmap(highlight)
                 scaleType = ImageView.ScaleType.FIT_XY
                 visibility = if (selected) View.VISIBLE else View.GONE
                 isClickable = false
             }
-            overlay.addView(hi, FrameLayout.LayoutParams(px(highlight.width), px(highlight.height),
+            val bounds = FrameLayout.LayoutParams(px(base.width), px(base.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + x); topMargin = px(panelY + y)
+            }
+            overlay.addView(baseImage, bounds)
+            overlay.addView(hiImage, FrameLayout.LayoutParams(px(highlight.width), px(highlight.height),
                 Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = px(panelX + x); topMargin = px(panelY + y)
             })
-            optionHighlights.add(hi)
+            selectedList.add(hiImage)
+
+            // Ordinary grey art is baked into Prguse[73]. Delphi draws the base
+            // frame only while pressed, and the selected frame while not pressed.
+            val hit = View(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                isClickable = true
+                setOnTouchListener { v, event ->
+                    when (event.action) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            baseImage.visibility = View.VISIBLE
+                            hiImage.visibility = View.GONE
+                        }
+                        android.view.MotionEvent.ACTION_UP -> {
+                            baseImage.visibility = View.GONE
+                            val inside = event.x >= 0f && event.y >= 0f &&
+                                event.x < v.width && event.y < v.height
+                            if (inside) onSelect()
+                            return@setOnTouchListener true
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            baseImage.visibility = View.GONE
+                            hiImage.visibility = if (selectedList.indexOf(hiImage) == 0) View.VISIBLE else View.GONE
+                        }
+                    }
+                    true
+                }
+            }
+            overlay.addView(hit, FrameLayout.LayoutParams(px(base.width), px(base.height),
+                Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(panelX + x); topMargin = px(panelY + y)
+            })
         }
-        // Positions are DCreateChr child coordinates from FState.Initialize.
-        addOption(jobBmps[0]!!, highlightBmps[0]!!, 36, 139, true) {
+
+        // Prguse[73] is a baked 300x417 panel; child positions from mirgo's
+        // Delphi UI audit: jobs (47/92/137,156), sexes (92/137,230).
+        addChoice(jobBmps[0]!!, highlightBmps[0]!!, 47, 156, true, jobHighlights) {
             selectedJob = 0
-            optionHighlights.take(3).forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
+            jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
-        addOption(jobBmps[1]!!, highlightBmps[1]!!, 103, 139, false) {
+        addChoice(jobBmps[1]!!, highlightBmps[1]!!, 92, 156, false, jobHighlights) {
             selectedJob = 1
-            optionHighlights.take(3).forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
+            jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
-        addOption(jobBmps[2]!!, highlightBmps[2]!!, 168, 139, false) {
+        addChoice(jobBmps[2]!!, highlightBmps[2]!!, 137, 156, false, jobHighlights) {
             selectedJob = 2
-            optionHighlights.take(3).forEachIndexed { i, view -> view.visibility = if (i == 2) View.VISIBLE else View.GONE }
+            jobHighlights.forEachIndexed { i, view -> view.visibility = if (i == 2) View.VISIBLE else View.GONE }
         }
-        addOption(sexBmps[0]!!, highlightBmps[3]!!, 70, 211, true) {
+        addChoice(sexBmps[0]!!, highlightBmps[3]!!, 92, 230, true, sexHighlights) {
             selectedSex = 0
-            optionHighlights.drop(3).forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
+            sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 0) View.VISIBLE else View.GONE }
         }
-        addOption(sexBmps[1]!!, highlightBmps[4]!!, 137, 211, false) {
+        addChoice(sexBmps[1]!!, highlightBmps[4]!!, 137, 230, false, sexHighlights) {
             selectedSex = 1
-            optionHighlights.drop(3).forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
+            sexHighlights.forEachIndexed { i, view -> view.visibility = if (i == 1) View.VISIBLE else View.GONE }
         }
 
         fun addAction(bitmap: android.graphics.Bitmap, x: Int, y: Int, action: () -> Unit) {
             val button = ImageView(this).apply {
                 setImageBitmap(bitmap)
                 scaleType = ImageView.ScaleType.FIT_XY
-                isClickable = true
                 setOnTouchListener { v, event ->
                     when (event.action) {
                         android.view.MotionEvent.ACTION_DOWN -> v.alpha = 0.72f
@@ -1095,18 +1135,18 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 leftMargin = px(panelX + x); topMargin = px(panelY + y)
             })
         }
-        addAction(okBmp, 46, 273) {
+        addAction(okBmp, 95, 359) {
             val characterName = name.text.toString().trim()
             if (characterName.isBlank()) {
                 name.requestFocus()
                 statusToast("请输入角色名称")
                 return@addAction
             }
+            // IntroScn.SelChrNewOk uses 1 + Random(5), then sends name/hair/job/sex.
             val randomHair = java.util.Random().nextInt(5) + 1
-            overlay.removeAllViews()
-            canvas.removeView(overlay)
             val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             input.hideSoftInputFromWindow(name.windowToken, 0)
+            canvas.removeView(overlay)
             connection.send("createCharacter", JSONObject()
                 .put("name", characterName)
                 .put("job", selectedJob)
@@ -1114,7 +1154,7 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                 .put("hair", randomHair))
             status.text = "正在创建角色…"
         }
-        addAction(closeBmp, 138, 273) {
+        addAction(closeBmp, 246, 30) {
             val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             input.hideSoftInputFromWindow(name.windowToken, 0)
             canvas.removeView(overlay)
