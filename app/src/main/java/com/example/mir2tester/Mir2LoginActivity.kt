@@ -556,9 +556,11 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
 
     /** Local mock notice is acknowledged before the map scene is opened. */
     private fun showLocalNoticeAndEnter(characterName: String, job: Int) {
+        val zoneNotice = Mir2LocalMockServer.findServer(selectedLocalServerId)?.notice
+            ?: "欢迎来到东夷蛮荒。"
         AlertDialog.Builder(this)
             .setTitle("游戏公告")
-            .setMessage("欢迎来到东夷蛮荒。\n\n当前为本地单机模拟流程，角色数据与场景由客户端本地驱动。")
+            .setMessage(zoneNotice + "\n\n当前为本地模拟服务流程，不会连接真实服务器。")
             .setCancelable(false)
             .setPositiveButton("进入游戏") { _, _ ->
                 startActivity(Intent(this, Mir2GameActivity::class.java)
@@ -684,7 +686,9 @@ class Mir2LoginActivity : Activity(), Mir2Connection.Listener {
                             android.view.MotionEvent.ACTION_UP -> {
                                 v.alpha = 1f
                                 val inside = e.x >= 0f && e.y >= 0f && e.x < v.width && e.y < v.height
-                                if (inside) finish()
+                                if (inside) {
+                                    if (onLocalServerSelected != null) showLocalLogin() else finish()
+                                }
                                 return@setOnTouchListener true
                             }
                             android.view.MotionEvent.ACTION_CANCEL -> v.alpha = 1f
